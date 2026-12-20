@@ -17,8 +17,10 @@
     type RecordingEntry,
     type SystemInfo,
     type UpdateInfo,
+    type WhatsNew,
     type WindowInfo,
   } from "./lib/api";
+  import { percent, saveLast, setLang, t, type TextKey } from "./lib/i18n.svelte";
   import TitleBar from "./lib/TitleBar.svelte";
   import Sidebar, { type View } from "./lib/Sidebar.svelte";
   import Pills from "./lib/Pills.svelte";
@@ -30,6 +32,7 @@
   import WindowPickerModal from "./lib/WindowPickerModal.svelte";
   import AudioMixerPanel from "./lib/AudioMixerPanel.svelte";
   import VideoPlayerModal from "./lib/VideoPlayerModal.svelte";
+  import UpdateDialog from "./lib/UpdateDialog.svelte";
 
   let view = $state<View>("record");
   // Bunlar hep bütün olarak değiştirilir; derin izleme boşuna iş olurdu.
@@ -65,7 +68,11 @@
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let hotkeyWarnings = $state<string[]>([]);
   let update = $state.raw<UpdateInfo | null>(null);
-  let updateStep = $state<string | null>(null);
+  /** Kurulum sürerken yüzde (100 = kuruluyor), hazırlanırken -1. */
+  let updatePct = $state<number | null>(null);
+  let askUpdate = $state(false);
+  let whatsNew = $state.raw<WhatsNew | null>(null);
+  let version = $state("");
   const unlisteners: (() => void)[] = [];
 
   const recording = $derived(status?.recording ?? false);
@@ -73,7 +80,18 @@
   const replayArmed = $derived(status?.replay_armed ?? false);
   const pipelineLocked = $derived(recording || replayArmed);
 
-  const replayLabel = $derived(replaySecs > 60 ? `${replaySecs / 60} dakikayı` : replaySecs === 60 ? "1 dakikayı" : `${replaySecs} saniyeyi`);
+  const updateStep = $derived(
+    updatePct === null
+      ? null
+      : updatePct < 0
+        ? t("preparing")
+        : updatePct >= 100
+          ? t("installing")
+          : t("downloading", percent(updatePct)),
+  );
+  const updateBlocked = $derived(recording ? t("updateAfterRecording") : galleryBusyPath ? t("updateAfterCopy") : null);
+  /** Atlanan sürüm için düğme gösterilmez. */
+  const updateOffer = $derived(update && update.version !== settings?.skipped_update ? update.version : null);
 
   function clone<T>(v: T): T {
     return JSON.parse(JSON.stringify(v));
@@ -85,11 +103,11 @@
     toastTimer = setTimeout(() => (toast = null), 4200);
   }
 
-  const profileNames: Record<ProfileId, string> = {
-    light: "Hafif (720p)",
-    compact: "Küçük dosya",
-    balanced: "Dengeli",
-    hq: "Yüksek kalite",
+  const profileNames: Record<ProfileId, TextKey> = {
+    light: "profileLight",
+    compact: "profileCompact",
+    balanced: "profileBalanced",
+    hq: "profileHq",
   };
 
   function toProfileEnum(id: string): Profile {
@@ -109,20 +127,20 @@
     return { kind: "fullscreen", monitor };
   }
 
-  const modeItems = [
-    { id: "full", label: "Tam ekran" },
-    { id: "window", label: "Pencere" },
-    { id: "region", label: "Bölge" },
-  ];
+  const modeItems = $derived([
+    { id: "full", label: t("modeFull") },
+    { id: "window", label: t("modeWindow") },
+    { id: "region", label: t("modeRegion") },
+  ]);
 
   const profileItems = $derived(
     profiles.length
       ? profiles.map((p) => ({
           id: p.id,
-          label: profileNames[p.id],
-          sub: `dakikada yaklaşık ${p.est_mb_per_min} MB`,
+          label: t(profileNames[p.id]),
+          sub: t("perMinute", p.est_mb_per_min),
         }))
-      : Object.entries(profileNames).map(([id, label]) => ({ id, label })),
+      : Object.entries(profileNames).map(([id, key]) => ({ id, label: t(key) })),
   );
 
   const currentMaxrate = $derived(profiles.find((p) => p.id === profileId)?.maxrate_kbps ?? 6500);
@@ -191,7 +209,7 @@
     );
     unlisteners.push(
       await listenEvent<ClipResult>("clip-saved", (c) => {
-        showToast(`Klip kaydedildi: ${c.folder} (${c.size_mb.toFixed(1)} MB)`);
+        showToast(t("savedClip", c.folder, c.size_mb.toFixed(1)));
         refreshRecordings();
       }),
     );
@@ -202,9 +220,11 @@
     );
     unlisteners.push(
       await listenEvent<number>("update-progress", (pct) => {
-        updateStep = pct >= 100 ? "Kuruluyor…" : `İndiriliyor %${pct}`;
+        updatePct = pct;
       }),
     );
+    version = await api.version().catch(() => "");
+    whatsNew = await api.whatsNew().catch(() => null);
     checkUpdate();
     const updateTimer = setInterval(checkUpdate, 3 * 60 * 60 * 1000);
     unlisteners.push(() => clearInterval(updateTimer));
@@ -298,10 +318,10 @@
     try {
       if (replayArmed) {
         status = await api.disarmReplay();
-        showToast("Anında Tekrar kapatıldı.");
+        showToast(t("replayTurnedOff"));
       } else {
         status = await api.armReplay(currentCaptureMode(), replaySecs);
-        showToast("Anında Tekrar açık.");
+        showToast(t("replayTurnedOn"));
       }
     } catch (e) {
       showToast(String(e), "err");
@@ -326,7 +346,7 @@
     busy = true;
     try {
       const c = await api.saveClip();
-      showToast(`Klip kaydedildi: ${c.folder}, ${c.size_mb.toFixed(1)} MB`);
+      showToast(t("savedClip", c.folder, c.size_mb.toFixed(1)));
       void refreshRecordings();
     } catch (e) {
       showToast(String(e), "err");
@@ -369,6 +389,7 @@
 
   async function saveSettings(next: AppSettings) {
     settings = next;
+    if (next.language) setLang(next.language);
     profileId = fromProfileEnum(next.profile);
     try {
       hotkeyWarnings = await api.saveSettings(next);
@@ -382,24 +403,40 @@
   async function checkUpdate(asked = false) {
     try {
       update = await api.checkUpdate(asked === true);
-      if (asked === true) {
-        showToast(update ? `Yeni sürüm var: ${update.version}` : "En güncel sürümü kullanıyorsunuz.");
-      }
+      if (update?.ask) askUpdate = true;
+      else if (asked === true) showToast(t("upToDate"));
     } catch (e) {
       if (asked === true) showToast(String(e), "err");
     }
   }
 
   async function installUpdate() {
-    if (updateStep) return;
-    updateStep = "Hazırlanıyor…";
+    if (updatePct !== null) return;
+    updatePct = -1;
     try {
       await api.installUpdate(); // Başarılıysa uygulama kapanıp yeni sürümle açılır.
     } catch (e) {
       showToast(String(e), "err");
     } finally {
-      updateStep = null;
+      updatePct = null;
     }
+  }
+
+  function postponeUpdate() {
+    askUpdate = false;
+    if (update) api.postponeUpdate(update.version).catch(() => {});
+  }
+
+  async function skipUpdate() {
+    askUpdate = false;
+    if (!settings || !update) return;
+    const next = clone(settings);
+    next.skipped_update = update.version;
+    await saveSettings(next);
+  }
+
+  function openRelease(v: string) {
+    api.openRelease(v).catch((e) => showToast(String(e), "err"));
   }
 
   async function pickFolder() {
@@ -427,7 +464,7 @@
     galleryBusyPath = r.path;
     try {
       const res = await api.exportH264(r.path);
-      showToast(`Paylaşım kopyası hazır (${res.output_mb.toFixed(1)} MB)`);
+      showToast(t("shareReady", res.output_mb.toFixed(1)));
       await refreshRecordings();
     } catch (e) {
       showToast(String(e), "err");
@@ -439,7 +476,7 @@
     galleryBusyPath = r.path;
     try {
       const res = await api.optimizeAv1(r.path);
-      showToast(`Küçük kopya hazır: ${res.original_mb.toFixed(1)} MB yerine ${res.output_mb.toFixed(1)} MB`);
+      showToast(t("smallReady", res.original_mb.toFixed(1), res.output_mb.toFixed(1)));
       await refreshRecordings();
     } catch (e) {
       showToast(String(e), "err");
@@ -449,24 +486,23 @@
   }
 
   function savedText(f: FinishedDto): string {
-    const base = `Kaydedildi: ${fmtTime(f.duration_secs)}, ${f.size_mb.toFixed(1)} MB`;
+    const base = t("savedRecording", fmtTime(f.duration_secs), f.size_mb.toFixed(1));
     return f.warning ? `${base}. ${f.warning}` : base;
   }
 
   function fmtTime(s: number): string {
-    const t = Math.max(0, Math.floor(s));
-    const h = Math.floor(t / 3600);
-    const m = Math.floor((t % 3600) / 60);
-    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+    const all = Math.max(0, Math.floor(s));
+    const two = (n: number) => String(Math.floor(n)).padStart(2, "0");
+    return `${two(all / 3600)}:${two((all % 3600) / 60)}:${two(all % 60)}`;
   }
   const mb = (b: number) => (b / 1048576).toFixed(1);
 </script>
 
 <div class="relative flex h-full flex-col overflow-hidden">
   <TitleBar
-    update={update?.version}
+    update={updateOffer}
     step={updateStep}
-    blocked={recording ? "Kayıt bitince güncelleyebilirsiniz" : galleryBusyPath ? "Kopya hazırlanıyor, bitince güncelleyebilirsiniz" : null}
+    blocked={updateBlocked}
     onUpdate={installUpdate}
   />
 
@@ -477,36 +513,36 @@
       {#if view === "record"}
         <section class="deck panel">
           <button class="rec" class:on={recording} disabled={busy} onclick={toggleRecord}>
-            <i></i>{recording ? "Durdur" : "Kaydı başlat"}
+            <i></i>{recording ? t("stop") : t("start")}
           </button>
           <div class="min-w-0 flex-1">
             <div class="time num" class:live={recording && !paused}>{fmtTime(status?.elapsed_secs ?? 0)}</div>
             <div class="hint num">
               {#if recording && status}
-                {paused ? "Duraklatıldı" : "Kaydediliyor"}, {mb(status.bytes_written)} MB
-                {#if status.frames_dropped}<span class="text-warn">, {status.frames_dropped} kare atlandı</span>{/if}
+                {paused ? t("statePaused") : t("stateRecording")}, {mb(status.bytes_written)} MB
+                {#if status.frames_dropped}<span class="text-warn">, {t("framesSkipped", status.frames_dropped)}</span>{/if}
               {:else if settings?.hotkeys.record}
-                Oyun içinden {settings.hotkeys.record} tuşuyla başlatabilirsiniz
+                {t("startHint", settings.hotkeys.record)}
               {:else}
-                Hazır
+                {t("stateReady")}
               {/if}
             </div>
           </div>
           {#if recording}
-            <button class="btn" onclick={togglePause}>{paused ? "Devam et" : "Duraklat"}</button>
+            <button class="btn" onclick={togglePause}>{paused ? t("resume") : t("pause")}</button>
           {/if}
           {#if replayArmed}
-            <button class="btn" disabled={busy} onclick={saveClipNow}>Son {replayLabel} kaydet</button>
+            <button class="btn" disabled={busy} onclick={saveClipNow}>{saveLast(replaySecs)}</button>
           {/if}
         </section>
 
         <section class="flex flex-col gap-2">
           <div class="head">
-            <h2 class="section-title">Kaydedilecek alan</h2>
+            <h2 class="section-title">{t("area")}</h2>
             {#if modeKind === "full"}
-              <select class="field" aria-label="Ekran" bind:value={monitor} disabled={pipelineLocked} onchange={refreshProfiles}>
+              <select class="field" aria-label={t("screen")} bind:value={monitor} disabled={pipelineLocked} onchange={refreshProfiles}>
                 {#each sys?.monitors ?? [] as m}
-                  <option value={m.index}>{m.index + 1}. ekran ({m.width}×{m.height})</option>
+                  <option value={m.index}>{t("screenItem", m.index + 1, m.width, m.height)}</option>
                 {/each}
               </select>
             {:else if modeKind === "window"}
@@ -514,28 +550,28 @@
                 {#if selectedWindow?.icon}<img src={selectedWindow.icon} alt="" class="h-4 w-4" />{/if}
                 {#if selectedWindow}<span class="max-w-[220px] truncate">{selectedWindow.title}</span>{/if}
                 <button class="btn" disabled={pipelineLocked} onclick={openVisualWindowPicker}>
-                  {selectedWindow ? "Değiştir" : "Pencere seç"}
+                  {selectedWindow ? t("change") : t("pickWindow")}
                 </button>
               </div>
             {:else}
               <div class="flex items-center gap-2">
-                <span class="hint num">{region ? `${region.width}×${region.height}` : "Seçilmedi"}</span>
-                <button class="btn" disabled={pipelineLocked} onclick={pickRegionNow}>Bölge seç</button>
+                <span class="hint num">{region ? `${region.width}×${region.height}` : t("notPicked")}</span>
+                <button class="btn" disabled={pipelineLocked} onclick={pickRegionNow}>{t("pickRegion")}</button>
               </div>
             {/if}
           </div>
           <Pills items={modeItems} value={modeKind} disabled={pipelineLocked} onselect={onModeChange} />
           {#if modeKind === "window"}
-            <p class="hint m-0">Oyun kaydederken tam ekranı seçin, bilgisayarı daha az yorar.</p>
+            <p class="hint m-0">{t("windowHint")}</p>
           {/if}
         </section>
 
         <section class="flex flex-col gap-2">
           <div class="head">
-            <h2 class="section-title">Kalite</h2>
+            <h2 class="section-title">{t("quality")}</h2>
             <select
               class="field"
-              aria-label="Kare hızı"
+              aria-label={t("fps")}
               value={String(settings?.fps ?? 60)}
               disabled={pipelineLocked}
               onchange={(e) => {
@@ -561,44 +597,44 @@
               saveSettings(next);
             }}
           />
-          <p class="hint m-0">Bilgisayarınız zorlanıyorsa Hafif ile 30 FPS'i seçin. Ekran kartını en az bu ikisi yorar.</p>
+          <p class="hint m-0">{t("lightHint")}</p>
         </section>
 
         <section class="flex flex-col gap-2">
           <div class="head">
-            <h2 class="section-title">Ses</h2>
-            <button class="btn" onclick={() => (view = "mixer")}>Uygulama seslerini ayarla</button>
+            <h2 class="section-title">{t("sound")}</h2>
+            <button class="btn" onclick={() => (view = "mixer")}>{t("adjustApps")}</button>
           </div>
           {#each levels.warnings as w (w)}
             <p class="warning m-0" role="status">{w}</p>
           {/each}
           {#if settings?.audio.capture_system !== false}
           <VuMeter
-            label="Bilgisayar sesi"
+            label={t("computerSound")}
             level={levels.system_peak}
             muted={settings?.audio.system_muted ?? levels.system_muted}
             onToggleMute={() => toggleAudio("system_muted")}
           />
           {:else}
-            <p class="hint m-0">Bilgisayar sesi kaydedilmiyor. Ayarlar'dan açabilirsiniz.</p>
+            <p class="hint m-0">{t("systemOff")}</p>
           {/if}
           {#if settings?.audio.capture_mic !== false}
           <VuMeter
-            label="Mikrofon"
+            label={t("microphone")}
             level={levels.mic_peak}
             muted={settings?.audio.mic_muted ?? levels.mic_muted}
             onToggleMute={() => toggleAudio("mic_muted")}
           />
           {:else}
-            <p class="hint m-0">Mikrofon kaydedilmiyor. Ayarlar'dan açabilirsiniz.</p>
+            <p class="hint m-0">{t("micOff")}</p>
           {/if}
         </section>
 
         <section class="flex flex-col gap-2">
           <div class="head">
-            <h2 class="section-title">Son kayıtlar</h2>
+            <h2 class="section-title">{t("recent")}</h2>
             {#if recordings.length > 3}
-              <button class="btn" onclick={() => (view = "gallery")}>Tümünü göster ({recordings.length})</button>
+              <button class="btn" onclick={() => (view = "gallery")}>{t("showAll", recordings.length)}</button>
             {/if}
           </div>
           <RecentList items={recordings.slice(0, 3)} onplay={onPlayInApp} onopen={onOpen} ondelete={onDelete} />
@@ -664,6 +700,25 @@
       onClose={() => (playingRecording = null)}
       onOpenFolder={onOpen}
       onDelete={onDelete}
+    />
+  {/if}
+
+  {#if whatsNew}
+    {@const v = whatsNew.version}
+    <UpdateDialog installed={v} notes={whatsNew.notes} onGithub={() => openRelease(v)} onClose={() => (whatsNew = null)} />
+  {:else if askUpdate && update}
+    {@const v = update.version}
+    <UpdateDialog
+      installed={version}
+      available={v}
+      notes={update.notes}
+      step={updateStep}
+      blocked={updateBlocked}
+      onUpdate={installUpdate}
+      onLater={postponeUpdate}
+      onSkip={skipUpdate}
+      onGithub={() => openRelease(v)}
+      onClose={postponeUpdate}
     />
   {/if}
 

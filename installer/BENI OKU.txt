@@ -3,16 +3,18 @@
 ENGLISH
 - Run AnL-Record-Setup.exe. No administrator permission is needed.
 - If the app is already installed, it is updated in place. Your settings and recordings are kept.
-- When a new version is out, an update button appears at the top right of the app.
+- When a new version is out, the app tells you at start and updates itself with one click.
+- The language can be changed at the top of the settings.
 - Works on 64-bit Windows 10 and 11 with NVIDIA, AMD or Intel graphics. Without a suitable
   graphics card the processor is used.
-- Slow PC? Choose "Hafif (720p)" and 30 FPS on the recording page.
+- Slow PC? Choose "Light (720p)" and 30 FPS on the recording page.
 - Shortcuts: F9 record, F10 pause, F8 save instant replay, Ctrl+Shift+M microphone.
 
 TÜRKÇE
 - AnL-Record-Setup.exe dosyasını çalıştırın. Yönetici izni gerekmez.
 - Uygulama zaten kuruluysa yerinde güncellenir. Ayarlarınız ve kayıtlarınız korunur.
-- Yeni sürüm çıkınca uygulamanın sağ üstünde güncelleme düğmesi görünür.
+- Yeni sürüm çıkınca uygulama açılışta haber verir ve tek tıkla güncellenir.
+- Dil, Ayarlar'ın en üstünden değiştirilebilir.
 - 64-bit Windows 10 ve 11'de NVIDIA, AMD ve Intel ekran kartlarıyla çalışır. Uygun ekran kartı
   yoksa işlemci kullanılır.
 - Bilgisayarınız yavaş mı? Kayıt sayfasında "Hafif (720p)" ve 30 FPS'i seçin.

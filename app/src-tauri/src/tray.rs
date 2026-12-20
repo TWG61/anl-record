@@ -1,9 +1,10 @@
 //! Dynamic colored System Tray icon & menu for AnL Record.
 
+use anl_core::i18n::{tr, Text};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::AppHandle;
+use tauri::{AppHandle, Wry};
 
 pub const TRAY_ID: &str = "anl-tray";
 
@@ -57,27 +58,41 @@ pub fn make_icon(mood: TrayMood) -> Image<'static> {
     Image::new_owned(rgba, N, N)
 }
 
+fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let item = |id: &str, text: Text| MenuItem::with_id(app, id, tr(text), true, None::<&str>);
+    Menu::with_items(
+        app,
+        &[
+            &item("show", Text::MenuShow)?,
+            &PredefinedMenuItem::separator(app)?,
+            &item("toggle_record", Text::MenuRecord)?,
+            &item("toggle_pause", Text::MenuPause)?,
+            &item("save_clip", Text::MenuClip)?,
+            &item("toggle_mic", Text::MenuMic)?,
+            &PredefinedMenuItem::separator(app)?,
+            &item("quit", Text::MenuQuit)?,
+        ],
+    )
+}
+
+/// Builds the menu again after the language was changed.
+pub fn translate_tray(app: &AppHandle) {
+    if let (Some(tray), Ok(m)) = (app.tray_by_id(TRAY_ID), menu(app)) {
+        let _ = tray.set_menu(Some(m));
+    }
+}
+
 pub fn setup_tray<F>(app: &AppHandle, on_cmd: F) -> tauri::Result<()>
 where
     F: Fn(&AppHandle, &str) + Send + Sync + 'static,
 {
-    let show = MenuItem::with_id(app, "show", "AnL Record'u Göster", true, None::<&str>)?;
-    let sep1 = PredefinedMenuItem::separator(app)?;
-    let rec = MenuItem::with_id(app, "toggle_record", "Kayıt Başlat / Durdur", true, None::<&str>)?;
-    let pause = MenuItem::with_id(app, "toggle_pause", "Duraklat / Devam Et", true, None::<&str>)?;
-    let clip = MenuItem::with_id(app, "save_clip", "Anında Klip Kaydet", true, None::<&str>)?;
-    let mute = MenuItem::with_id(app, "toggle_mic", "Mikrofonu Sustur / Aç", true, None::<&str>)?;
-    let sep2 = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "Çıkış", true, None::<&str>)?;
-
-    let menu = Menu::with_items(app, &[&show, &sep1, &rec, &pause, &clip, &mute, &sep2, &quit])?;
     let on_cmd = std::sync::Arc::new(on_cmd);
     let on_click = on_cmd.clone();
 
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(make_icon(TrayMood::Idle))
-        .tooltip("AnL Record — Hazır")
-        .menu(&menu)
+        .tooltip(tr(Text::TrayReady))
+        .menu(&menu(app)?)
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, ev| {
             on_cmd(app, ev.id.as_ref());

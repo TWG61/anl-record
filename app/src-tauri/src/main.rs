@@ -1,11 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod bootstrap;
+mod lang;
 mod tray;
 mod update;
 
 use anl_audio::{enumerate_audio_apps, enumerate_audio_devices, AudioAppInfo, AudioDevices, AudioShared, IdleMeterMonitor};
 use anl_capture::{list_capturable_windows, pick_region, PickedRegion, WindowInfo};
+use anl_core::i18n::{self, fill, tr, Lang, Text};
 use anl_core::{AppAudioRule, AppSettings, AudioLevels, CaptureMode, Codec, Profile, RecordConfig};
 use anl_encode::{select_encoder, EncoderChoice};
 use anl_engine::{available_encoders, ClipResult, EngineSnapshot, PipelineHandle};
@@ -22,7 +24,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow, WebviewWindowBuilder, WindowEvent};
-use tray::{setup_tray, update_tray, TrayMood};
+use tray::{setup_tray, translate_tray, update_tray, TrayMood};
 use windows::core::w;
 use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HWND};
 use windows::Win32::System::Threading::{CreateEventW, CreateMutexW, SetEvent, WaitForSingleObject, INFINITE};
@@ -110,6 +112,8 @@ struct AppState {
     /// Volume sliders change settings many times a second; the ticker writes them to disk.
     settings_dirty: AtomicBool,
     settings_path: PathBuf,
+    /// This is the first start after an update; the window shows what is new.
+    just_updated: AtomicBool,
     active_mode: Mutex<CaptureMode>,
     /// Serializes all state-machine transitions (UI clicks, tray clicks, and global hotkeys)
     /// so Start/Stop/Pause/Resume/Replay can NEVER race or desync!
@@ -127,7 +131,22 @@ struct AppState {
 impl AppState {
     fn new() -> Self {
         let settings_path = AppSettings::default_path();
-        let settings = AppSettings::load(&settings_path);
+        let used_before = settings_path.exists();
+        let mut settings = AppSettings::load(&settings_path);
+        i18n::set_lang(lang::resolve(settings.language));
+
+        // Versions before 0.5.3 did not write their number down.
+        let version = env!("CARGO_PKG_VERSION");
+        let just_updated = match &settings.last_version {
+            Some(before) => update::is_newer(version, before),
+            None => used_before,
+        };
+        if settings.last_version.as_deref() != Some(version) {
+            settings.last_version = Some(version.into());
+            if let Err(e) = settings.save(&settings_path) {
+                log::warn!("settings could not be saved: {e}");
+            }
+        }
         let audio_shared = AudioShared::from_config(&settings.audio);
         let notifier = Notifier::start(settings.show_notifications, settings.notification_sounds);
         let library = Library::open_default().expect("open SQLite library");
@@ -136,6 +155,7 @@ impl AppState {
             settings: Mutex::new(settings),
             settings_dirty: AtomicBool::new(false),
             settings_path,
+            just_updated: AtomicBool::new(just_updated),
             active_mode: Mutex::new(CaptureMode::default()),
             action_lock: Mutex::new(()),
             pipeline: Mutex::new(None),
@@ -235,15 +255,15 @@ fn sync_tray(app: &AppHandle) {
     let state = app.state::<AppState>();
     let snap = state.snapshot();
     let (mood, tip) = if snap.recording && snap.paused {
-        (TrayMood::Paused, "AnL Record — Duraklatıldı")
+        (TrayMood::Paused, Text::TrayPaused)
     } else if snap.recording {
-        (TrayMood::Recording, "AnL Record — Kayıt Yapılıyor")
+        (TrayMood::Recording, Text::TrayRecording)
     } else if snap.replay_armed {
-        (TrayMood::Replay, "AnL Record — Anında Tekrar Hazır")
+        (TrayMood::Replay, Text::TrayReplay)
     } else {
-        (TrayMood::Idle, "AnL Record — Hazır")
+        (TrayMood::Idle, Text::TrayReady)
     };
-    update_tray(app, mood, tip);
+    update_tray(app, mood, tr(tip));
 
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.emit("engine-status", &snap);
@@ -285,7 +305,7 @@ fn start_recording_locked(
     };
     let running = state.pipeline.lock().unwrap().as_ref().map(|p| {
         if p.is_recording() {
-            Err("Kayıt zaten çalışıyor".to_string())
+            Err(tr(Text::AlreadyRecording).to_string())
         } else {
             begin(p)
         }
@@ -312,12 +332,11 @@ fn start_recording_locked(
 
     state.notifier.notify(
         NotifyKind::Start,
-        "Kayıt Başladı",
-        format!(
-            "{} · {} FPS",
-            snap.encoder_label.as_deref().unwrap_or("Donanım"),
-            snap.fps
-        ),
+        tr(Text::NoteStarted),
+        match &snap.encoder_label {
+            Some(e) => format!("{e} · {} FPS", snap.fps),
+            None => format!("{} FPS", snap.fps),
+        },
     );
     sync_tray(app);
     Ok(snap)
@@ -341,19 +360,19 @@ fn do_stop_recording(app: &AppHandle) -> Result<FinishedDto, String> {
     // release it first, or every status query (and with it the window) would freeze.
     let mut slot = state.pipeline.lock().unwrap();
     let Some(pipe) = slot.as_ref().filter(|p| p.is_recording()) else {
-        return Err("Aktif kayıt yok".into());
+        return Err(tr(Text::NotRecording).into());
     };
     let capture_error = pipe.snapshot().error;
     let result = if pipe.is_replay_armed() && capture_error.is_none() {
         let pending = pipe.request_stop();
         drop(slot);
-        pending.and_then(|rx| rx.recv().map_err(|_| anl_core::Error::msg("kayıt sonlandırılamadı"))?)
+        pending.and_then(|rx| rx.recv().map_err(|_| anl_core::Error::msg(tr(Text::StopFailed)))?)
     } else {
         let taken = slot.take();
         drop(slot);
         match taken {
             Some(p) => p.stop_recording_and_shutdown(),
-            None => return Err("Aktif kayıt yok".into()),
+            None => return Err(tr(Text::NotRecording).into()),
         }
     };
     let res = match result {
@@ -388,10 +407,10 @@ fn do_stop_recording(app: &AppHandle) -> Result<FinishedDto, String> {
         },
     };
 
-    let saved = format!("{} · {:.1} MB kaydedildi", dto.folder, dto.size_mb);
+    let saved = fill(Text::NoteSavedSize, &[&dto.folder, &format_args!("{:.1}", dto.size_mb)]);
     state.notifier.notify(
         NotifyKind::Stop,
-        "Kayıt Durduruldu",
+        tr(Text::NoteStopped),
         match &dto.warning {
             Some(w) => format!("{saved}\n{w}"),
             None => saved,
@@ -424,7 +443,7 @@ fn handle_capture_failure(app: &AppHandle, reason: &str) {
     let pipe = state.pipeline.lock().unwrap().take_if(|p| p.snapshot().error.is_some());
     if let Some(p) = pipe {
         p.shutdown();
-        state.notifier.notify(NotifyKind::Info, "Anında Tekrar Durdu", reason);
+        state.notifier.notify(NotifyKind::Info, tr(Text::NoteReplayStopped), reason);
         state.ensure_idle_meters(app);
         sync_tray(app);
         if let Some(w) = app.get_webview_window("main") {
@@ -438,10 +457,10 @@ fn do_toggle_pause(app: &AppHandle) -> Result<bool, String> {
     let _guard = state.action_lock.lock().unwrap();
     let slot = state.pipeline.lock().unwrap();
     let Some(pipe) = slot.as_ref() else {
-        return Err("Aktif kayıt yok".into());
+        return Err(tr(Text::NotRecording).into());
     };
     if !pipe.is_recording() {
-        return Err("Aktif kayıt yok".into());
+        return Err(tr(Text::NotRecording).into());
     }
     let next = !pipe.is_paused();
     pipe.set_paused(next);
@@ -449,8 +468,8 @@ fn do_toggle_pause(app: &AppHandle) -> Result<bool, String> {
     log::info!("[STATE] Recording {}", if next { "PAUSED" } else { "RESUMED" });
     state.notifier.notify(
         NotifyKind::Pause,
-        if next { "Kayıt Duraklatıldı" } else { "Kayıt Devam Ediyor" },
-        if next { "Devam etmek için kısayola tekrar basın" } else { "Kayıt kesintisiz sürüyor" },
+        tr(if next { Text::NotePaused } else { Text::NoteResumed }),
+        tr(if next { Text::NotePausedHint } else { Text::NoteResumedHint }),
     );
     sync_tray(app);
     Ok(next)
@@ -507,7 +526,7 @@ fn arm_replay_locked(
     };
     state
         .notifier
-        .notify(NotifyKind::Info, "Anında Tekrar Hazır", format!("Son {dur} saniye hazır tutuluyor"));
+        .notify(NotifyKind::Info, tr(Text::NoteReplayOn), fill(Text::NoteReplayOnHint, &[&dur]));
     sync_tray(app);
     Ok(snap)
 }
@@ -542,17 +561,17 @@ fn do_save_clip(app: &AppHandle) -> Result<ClipResult, String> {
     let rrx = {
         let slot = state.pipeline.lock().unwrap();
         let Some(pipe) = slot.as_ref() else {
-            return Err("Anında Tekrar açık değil — önce Anında Tekrar sekmesinden Başlat'a tıklayın".into());
+            return Err(tr(Text::ReplayOff).into());
         };
         if !pipe.is_replay_armed() {
-            return Err("Anında Tekrar açık değil — önce Anında Tekrar sekmesinden Başlat'a tıklayın".into());
+            return Err(tr(Text::ReplayOff).into());
         }
         pipe.start_save_clip(&settings.output_dir, settings.auto_organize_by_game)
             .map_err(|e| e.to_string())?
     };
     let clip = rrx
         .recv()
-        .map_err(|_| "Klip kaydetme işlemi tamamlanamadı".to_string())?
+        .map_err(|_| tr(Text::ClipFailed).to_string())?
         .map_err(|e| e.to_string())?;
 
     let _ = state.library.index_file(
@@ -566,8 +585,8 @@ fn do_save_clip(app: &AppHandle) -> Result<ClipResult, String> {
     );
     state.notifier.notify(
         NotifyKind::Clip,
-        "Klip Kaydedildi",
-        format!("{} · {:.1} MB ({:.0} sn)", clip.folder, clip.size_mb, clip.duration_secs),
+        tr(Text::NoteClipSaved),
+        fill(Text::NoteClipInfo, &[&clip.folder, &format_args!("{:.1}", clip.size_mb), &format_args!("{:.0}", clip.duration_secs)]),
     );
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.emit("clip-saved", &clip);
@@ -586,8 +605,8 @@ fn do_toggle_mic_mute(app: &AppHandle) {
     }
     state.notifier.notify(
         if next { NotifyKind::MicMuted } else { NotifyKind::MicUnmuted },
-        if next { "Mikrofon Susturuldu" } else { "Mikrofon Açıldı" },
-        "Yalnızca kayıt sesi güncellendi",
+        tr(if next { Text::NoteMicOff } else { Text::NoteMicOn }),
+        tr(Text::NoteMicHint),
     );
     sync_tray(app);
     if let Some(w) = app.get_webview_window("main") {
@@ -611,7 +630,7 @@ fn handle_hotkey_or_tray(app: AppHandle, action: &str) {
                 log::warn!("[HOTKEY] toggle_record error: {e}");
                 app.state::<AppState>()
                     .notifier
-                    .notify(NotifyKind::Info, "Kayıt Hatası", e.clone());
+                    .notify(NotifyKind::Info, tr(Text::NoteRecordFailed), e.clone());
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.emit("hotkey-error", &e);
                 }
@@ -622,7 +641,7 @@ fn handle_hotkey_or_tray(app: AppHandle, action: &str) {
                 log::warn!("[HOTKEY] toggle_pause ignored: {e}");
                 app.state::<AppState>()
                     .notifier
-                    .notify(NotifyKind::Info, "Duraklatılamadı", e.clone());
+                    .notify(NotifyKind::Info, tr(Text::NotePauseFailed), e.clone());
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.emit("hotkey-error", &e);
                 }
@@ -633,7 +652,7 @@ fn handle_hotkey_or_tray(app: AppHandle, action: &str) {
                 log::warn!("[HOTKEY] save_clip error: {e}");
                 app.state::<AppState>()
                     .notifier
-                    .notify(NotifyKind::Info, "Klip Kaydedilemedi", e.clone());
+                    .notify(NotifyKind::Info, tr(Text::NoteClipFailed), e.clone());
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.emit("hotkey-error", &e);
                 }
@@ -754,7 +773,15 @@ fn save_settings(app: AppHandle, state: tauri::State<AppState>, settings: AppSet
         .configure(settings.show_notifications, settings.notification_sounds);
     *state.settings.lock().unwrap() = settings.clone();
 
-    let warnings = if old_hk != settings.hotkeys {
+    let language = lang::resolve(settings.language);
+    let translated = language != i18n::lang();
+    if translated {
+        i18n::set_lang(language);
+        translate_tray(&app);
+    }
+
+    // The warnings are kept as text, so a new language needs them again as well.
+    let warnings = if translated || old_hk != settings.hotkeys {
         let w = state
             .hotkeys
             .lock()
@@ -785,6 +812,11 @@ fn save_settings(app: AppHandle, state: tauri::State<AppState>, settings: AppSet
 }
 
 #[tauri::command]
+fn ui_language() -> Lang {
+    i18n::lang()
+}
+
+#[tauri::command]
 fn set_hotkeys_suspended(state: tauri::State<AppState>, suspended: bool) {
     if let Some(hk) = state.hotkeys.lock().unwrap().as_ref() {
         hk.set_suspended(suspended);
@@ -811,7 +843,7 @@ struct ProfileDto {
 #[tauri::command(async)]
 fn get_profiles(monitor: u32, fps: u32, codec: Option<Codec>) -> Result<Vec<ProfileDto>, String> {
     let outs = enumerate_outputs().map_err(|e| e.to_string())?;
-    let o = outs.get(monitor as usize).or_else(|| outs.first()).ok_or("monitör yok")?;
+    let o = outs.get(monitor as usize).or_else(|| outs.first()).ok_or(tr(Text::NoMonitor))?;
     let resolved_codec = select_encoder(anl_engine::encoders_for_vendor(o.vendor_id), o.vendor_id, codec)
         .map(|c| c.codec)
         .unwrap_or(Codec::Hevc);
@@ -975,7 +1007,7 @@ fn checked_video_path(state: &AppState, path: &str) -> Result<PathBuf, String> {
     let p = std::fs::canonicalize(Path::new(path)).map_err(|e| e.to_string())?;
     let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
     if !p.starts_with(&root) || (ext != "mp4" && ext != "mkv") {
-        return Err("dosya kayıt klasörünün dışında".into());
+        return Err(tr(Text::OutsideFolder).into());
     }
     Ok(p)
 }
@@ -1035,14 +1067,14 @@ fn optimize_av1(state: tauri::State<AppState>, path: String) -> Result<Transcode
 
 #[tauri::command(async)]
 fn pick_output_folder() -> Result<Option<String>, String> {
+    // Without the UTF-8 line, letters like ğ, í or 录 in the chosen path would be lost.
+    let script = format!(
+        "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '{}'; if($d.ShowDialog() -eq 'OK'){{ Write-Output $d.SelectedPath }}",
+        tr(Text::PickFolder).replace('\'', "''")
+    );
     let out = std::process::Command::new("powershell")
         .creation_flags(CREATE_NO_WINDOW)
-        .args([
-            "-NoProfile",
-            "-STA",
-            "-Command",
-            "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = 'AnL Record kayıt klasörünü seçin'; if($d.ShowDialog() -eq 'OK'){ Write-Output $d.SelectedPath }",
-        ])
+        .args(["-NoProfile", "-STA", "-Command", &script])
         .output()
         .map_err(|e| e.to_string())?;
     let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -1249,6 +1281,7 @@ fn main() {
             system_info,
             get_settings,
             save_settings,
+            ui_language,
             set_hotkeys_suspended,
             set_active_view,
             get_profiles,
@@ -1276,6 +1309,9 @@ fn main() {
             pick_output_folder,
             update::check_update,
             update::install_update,
+            update::postpone_update,
+            update::whats_new,
+            update::open_release,
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {

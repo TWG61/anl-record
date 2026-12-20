@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { WindowInfo } from "./api";
+  import { t } from "./i18n.svelte";
 
   let {
     windows,
@@ -34,21 +35,21 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="backdrop" role="dialog" aria-modal="true" aria-label="Pencere seç">
+<div class="backdrop" role="dialog" aria-modal="true" aria-label={t("pickWindow")}>
   <div class="modal">
     <div class="flex items-center justify-between gap-3 p-4">
-      <h2 class="page-title">Hangi pencere?</h2>
+      <h2 class="page-title">{t("whichWindow")}</h2>
       <div class="flex items-center gap-2">
-        <input class="field w-[180px]" type="search" placeholder="Pencere ara" aria-label="Pencere ara" bind:value={query} />
-        <button class="btn" onclick={onRefresh} disabled={loading}>{loading ? "Taranıyor…" : "Yenile"}</button>
-        <button class="btn" onclick={onClose}>Kapat</button>
+        <input class="field w-[180px]" type="search" placeholder={t("searchWindow")} aria-label={t("searchWindow")} bind:value={query} />
+        <button class="btn" onclick={onRefresh} disabled={loading}>{loading ? t("scanning") : t("refresh")}</button>
+        <button class="btn" onclick={onClose}>{t("close")}</button>
       </div>
     </div>
     <div class="grid flex-1 auto-rows-min grid-cols-3 gap-3 overflow-y-auto px-4 pb-4">
       {#each filtered as w (w.hwnd)}
         <button class="card" class:selected={w.hwnd === selectedHwnd} onclick={() => onSelect(w)}>
           <div class="preview">
-            {#if w.thumbnail}<img src={w.thumbnail} alt="" />{:else}<span class="hint">Önizleme yok</span>{/if}
+            {#if w.thumbnail}<img src={w.thumbnail} alt="" />{:else}<span class="hint">{t("noPreview")}</span>{/if}
           </div>
           <div class="flex items-center gap-2 p-2.5">
             {#if w.icon}<img src={w.icon} alt="" class="h-5 w-5 shrink-0" />{/if}
@@ -59,7 +60,7 @@
           </div>
         </button>
       {:else}
-        <p class="hint col-span-3 m-0">{loading ? "Açık pencereler taranıyor…" : "Açık pencere bulunamadı."}</p>
+        <p class="hint col-span-3 m-0">{loading ? t("scanningWindows") : t("noWindows")}</p>
       {/each}
     </div>
   </div>

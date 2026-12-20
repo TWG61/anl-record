@@ -1,5 +1,6 @@
 <script lang="ts">
   import { levelScale, type AppAudioRule, type AppSettings, type AudioAppInfo, type AudioLevels } from "./api";
+  import { percent, t } from "./i18n.svelte";
 
   let {
     settings,
@@ -27,7 +28,6 @@
     return settings.audio.app_rules[key] ?? { volume: 1.0, muted: false };
   }
   const perApp = $derived(settings.audio.per_app_mixer);
-
 </script>
 
 {#snippet channel(opts: {
@@ -52,26 +52,26 @@
         min="0"
         max="1.5"
         step="0.01"
-        aria-label="{opts.label} ses düzeyi"
+        aria-label={t("volumeOf", opts.label)}
         disabled={opts.disabled}
         value={opts.volume}
         oninput={(e) => opts.onVolume(Number(e.currentTarget.value))}
       />
       <div class="level" aria-hidden="true"><i class:hot={scale > 0.9} style:transform="scaleX({scale})"></i></div>
     </div>
-    <span class="num w-11 text-right">%{Math.round(opts.volume * 100)}</span>
+    <span class="num w-11 text-right">{percent(opts.volume * 100)}</span>
     <button class="btn w-[92px]" aria-pressed={opts.muted} disabled={opts.disabled} onclick={opts.onMute}>
-      {opts.muted ? "Sesi aç" : "Sustur"}
+      {opts.muted ? t("unmute") : t("mute")}
     </button>
   </div>
 {/snippet}
 
 <div class="flex items-start justify-between gap-4">
   <div>
-    <h1 class="page-title">Sesler</h1>
-    <p class="hint m-0 mt-1">Buradaki ayarlar yalnızca kaydı etkiler, duyduğunuz ses değişmez.</p>
+    <h1 class="page-title">{t("navSounds")}</h1>
+    <p class="hint m-0 mt-1">{t("mixerIntro")}</p>
   </div>
-  <button class="btn" onclick={onRefreshApps}>Yenile</button>
+  <button class="btn" onclick={onRefreshApps}>{t("refresh")}</button>
 </div>
 
 {#each levels.warnings as w (w)}
@@ -80,7 +80,7 @@
 
 <section class="panel">
   {@render channel({
-    label: "Bilgisayar sesi",
+    label: t("computerSound"),
     volume: settings.audio.system_volume,
     muted: settings.audio.system_muted,
     peak: levels.system_peak,
@@ -88,7 +88,7 @@
     onMute: () => onToggleMaster("system_muted"),
   })}
   {@render channel({
-    label: "Mikrofon",
+    label: t("microphone"),
     volume: settings.audio.mic_volume,
     muted: settings.audio.mic_muted,
     peak: levels.mic_peak,
@@ -102,18 +102,18 @@
         checked={settings.audio.mic_noise_suppression}
         onchange={() => onToggleMaster("mic_noise_suppression")}
       />
-      Mikrofondaki arka plan gürültüsünü temizle
+      {t("noiseRemoval")}
     </label>
     <label>
       <input type="checkbox" checked={settings.audio.mic_limiter} onchange={() => onToggleMaster("mic_limiter")} />
-      Bağırınca sesin patlamasını önle
+      {t("limiter")}
     </label>
   </div>
 </section>
 
 <section class="flex flex-col gap-2">
   <div class="flex items-center justify-between gap-4">
-    <h2 class="section-title">Uygulamalar</h2>
+    <h2 class="section-title">{t("apps")}</h2>
     <label class="flex cursor-pointer items-center gap-2">
       <input
         type="checkbox"
@@ -121,7 +121,7 @@
         disabled={recording}
         onchange={(e) => onTogglePerAppMode(e.currentTarget.checked)}
       />
-      Her uygulamayı ayrı ayarla
+      {t("perApp")}
     </label>
   </div>
   <div class="panel">
@@ -138,7 +138,7 @@
         onMute: () => onAppRule(app.app_key, rule.volume, !rule.muted),
       })}
     {:else}
-      <p class="hint m-0 p-4">Şu anda ses çıkaran bir uygulama yok. Oyunu ya da müziği açıp Yenile'ye basın.</p>
+      <p class="hint m-0 p-4">{t("noApps")}</p>
     {/each}
   </div>
 </section>

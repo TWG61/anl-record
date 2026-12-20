@@ -7,6 +7,7 @@
 //! - Cleanly suspendable while the user is rebinding a key in Settings (so pressing `F9` binds `F9` instead of starting a recording).
 //! - Callback finishes in <5 µs (never blocks input); actions run on a separate worker thread.
 
+use anl_core::i18n::{fill, tr, Text};
 use anl_core::HotkeyConfig;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
@@ -367,10 +368,10 @@ fn compile_bindings(cfg: &HotkeyConfig) -> (Vec<ParsedBinding>, Vec<String>) {
     let mut out = Vec::new();
     let mut warnings = Vec::new();
     let entries = [
-        (HotkeyAction::ToggleRecord, "Kayıt Başlat/Durdur", cfg.record.as_str()),
-        (HotkeyAction::TogglePause, "Duraklat/Devam", cfg.pause.as_str()),
-        (HotkeyAction::SaveClip, "Klip Kaydet", cfg.save_clip.as_str()),
-        (HotkeyAction::ToggleMuteMic, "Mikrofon Sustur", cfg.mute_mic.as_str()),
+        (HotkeyAction::ToggleRecord, Text::MenuRecord, cfg.record.as_str()),
+        (HotkeyAction::TogglePause, Text::MenuPause, cfg.pause.as_str()),
+        (HotkeyAction::SaveClip, Text::MenuClip, cfg.save_clip.as_str()),
+        (HotkeyAction::ToggleMuteMic, Text::MenuMic, cfg.mute_mic.as_str()),
     ];
     for (action, label, spec) in entries {
         let s = spec.trim();
@@ -382,15 +383,15 @@ fn compile_bindings(cfg: &HotkeyConfig) -> (Vec<ParsedBinding>, Vec<String>) {
                 if out.iter().any(|b: &ParsedBinding| {
                     b.vk == vk && b.ctrl == ctrl && b.alt == alt && b.shift == shift && b.win == win
                 }) {
-                    warnings.push(format!("{label} ({s}) başka bir AnL kısayolu ile çakışıyor"));
+                    warnings.push(fill(Text::KeyConflict, &[&tr(label), &s]));
                 }
                 let (alt_vk, alt_scan) = oem_alternates(vk);
                 log::info!(
-                    "hotkey bound: {label} -> '{s}' (vk=0x{vk:02X}, alt_vk=0x{alt_vk:02X}, scan=0x{alt_scan:02X}, mods={ctrl}/{alt}/{shift}/{win})"
+                    "hotkey bound: {label:?} -> '{s}' (vk=0x{vk:02X}, alt_vk=0x{alt_vk:02X}, scan=0x{alt_scan:02X}, mods={ctrl}/{alt}/{shift}/{win})"
                 );
                 out.push(ParsedBinding { action, ctrl, alt, shift, win, vk, alt_vk, alt_scan });
             }
-            None => warnings.push(format!("{label}: geçersiz tuş '{s}'")),
+            None => warnings.push(fill(Text::KeyInvalid, &[&tr(label), &s])),
         }
     }
     (out, warnings)

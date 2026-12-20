@@ -1,6 +1,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { convertFileSrc, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen as tauriListen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { Lang } from "./i18n.svelte";
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -112,6 +113,10 @@ export interface AppSettings {
   notification_sounds: boolean;
   hud_position: HudPosition;
   keep_mkv: boolean;
+  /** Boşsa kurulumda seçilen dil, o da yoksa Windows'un dili kullanılır. */
+  language: Lang | null;
+  skipped_update: string | null;
+  last_version: string | null;
   audio: AudioConfig;
   replay: ReplayConfig;
   hotkeys: HotkeyConfig;
@@ -226,6 +231,9 @@ let mockSettings: AppSettings = {
   notification_sounds: true,
   hud_position: "bottom-right",
   keep_mkv: false,
+  language: null,
+  skipped_update: null,
+  last_version: null,
   audio: {
     capture_system: true,
     system_device_id: null,
@@ -248,6 +256,9 @@ let mockSettings: AppSettings = {
   replay: { enabled: false, duration_secs: 60 },
   hotkeys: { record: "F9", pause: "F10", save_clip: "F8", mute_mic: "Ctrl+Shift+M" },
 };
+// Önizleme adresi: ?dil=es&guncelle&yeni&uyari
+const mockQuery = new URLSearchParams(inTauri ? "" : location.search);
+const ownNotes: Notes = { en: ["First change", "Second change"] };
 let mockRec = false;
 let mockPaused = false;
 let mockReplay = false;
@@ -261,10 +272,16 @@ async function mockInvoke(cmd: string, args?: any): Promise<any> {
     case "save_settings":
       mockSettings = JSON.parse(JSON.stringify(args.settings));
       return [];
+    case "ui_language":
+      return mockQuery.get("dil") ?? "en";
     case "check_update":
-      return new URLSearchParams(location.search).has("guncelle") ? { version: "9.9.9", notes: null } : null;
+      return mockQuery.has("guncelle")
+        ? { version: "9.9.9", notes: ownNotes, ask: args.force || mockSettings.skipped_update !== "9.9.9" }
+        : null;
+    case "whats_new":
+      return mockQuery.has("yeni") ? { version: "0.0.0", notes: ownNotes } : null;
     case "install_update":
-      throw "Tarayıcı önizlemesinde güncelleme yapılamaz.";
+      throw "No update in the browser preview.";
     case "set_hotkeys_suspended":
     case "set_active_view":
       return undefined;
@@ -395,8 +412,8 @@ async function mockInvoke(cmd: string, args?: any): Promise<any> {
           spotify: Math.abs(Math.sin(t * 0.7)) * 0.35,
           chrome: Math.abs(Math.cos(t * 1.6)) * 0.2,
         },
-        warnings: new URLSearchParams(location.search).has("uyari")
-          ? ["Seçtiğiniz mikrofon bağlı değil. Varsayılan mikrofon kullanılıyor."]
+        warnings: mockQuery.has("uyari")
+          ? ["The microphone you chose is not connected. The default microphone is used."]
           : [],
       };
     }
@@ -438,6 +455,14 @@ async function mockInvoke(cmd: string, args?: any): Promise<any> {
 const invoke = <T,>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
   inTauri ? tauriInvoke<T>(cmd, args) : mockInvoke(cmd, args);
 
+let lastChange: Promise<unknown> = Promise.resolve();
+/** Ayarlara yazan komutlar sırayla gider. Aynı anda giderlerse hızlı iki değişiklikten eskisi kalabilir. */
+const inOrder = <T,>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
+  const p = lastChange.then(() => invoke<T>(cmd, args));
+  lastChange = p.catch(() => {});
+  return p;
+};
+
 export async function listenEvent<T>(name: string, cb: (payload: T) => void): Promise<UnlistenFn> {
   if (inTauri) {
     return tauriListen<T>(name, (ev) => cb(ev.payload));
@@ -453,18 +478,32 @@ export async function listenEvent<T>(name: string, cb: (payload: T) => void): Pr
   return () => {};
 }
 
+/** Dil kodundan ("en", "tr"...) o dilde yazılmış değişiklik listesine. */
+export type Notes = Partial<Record<Lang, string[]>>;
+
 export interface UpdateInfo {
   version: string;
-  notes: string | null;
+  notes: Notes;
+  /** Kullanıcıya pencere açıp şimdi sorulsun mu? */
+  ask: boolean;
+}
+
+export interface WhatsNew {
+  version: string;
+  notes: Notes;
 }
 
 export const api = {
   version: () => (inTauri ? getVersion() : Promise.resolve("0.0.0")),
+  uiLanguage: () => invoke<Lang>("ui_language"),
   checkUpdate: (force: boolean) => invoke<UpdateInfo | null>("check_update", { force }),
   installUpdate: () => invoke<void>("install_update"),
+  postponeUpdate: (version: string) => invoke<void>("postpone_update", { version }),
+  whatsNew: () => invoke<WhatsNew | null>("whats_new"),
+  openRelease: (version: string) => invoke<void>("open_release", { version }),
   systemInfo: () => invoke<SystemInfo>("system_info"),
   getSettings: () => invoke<AppSettings>("get_settings"),
-  saveSettings: (settings: AppSettings) => invoke<string[]>("save_settings", { settings }),
+  saveSettings: (settings: AppSettings) => inOrder<string[]>("save_settings", { settings }),
   setHotkeysSuspended: (suspended: boolean) => invoke<void>("set_hotkeys_suspended", { suspended }),
   setActiveView: (view: string) => invoke<void>("set_active_view", { view }),
   profiles: (monitor: number, fps: number, codec: Codec | null) =>
@@ -473,18 +512,18 @@ export const api = {
   pickRegion: () => invoke<PickedRegion | null>("pick_capture_region"),
   listAudioApps: () => invoke<AudioAppInfo[]>("list_audio_apps"),
   setAudioToggle: (target: string, value: boolean) =>
-    invoke<AudioLevels>("set_audio_toggle", { args: { target, value } }),
+    inOrder<AudioLevels>("set_audio_toggle", { args: { target, value } }),
   setMasterVolume: (target: "system" | "mic", volume: number) =>
-    invoke<void>("set_master_volume", { target, volume }),
+    inOrder<void>("set_master_volume", { target, volume }),
   setAppAudioRule: (appKey: string, volume: number, muted: boolean) =>
-    invoke<void>("set_app_audio_rule", { appKey, volume, muted }),
+    inOrder<void>("set_app_audio_rule", { appKey, volume, muted }),
   startRecording: (mode: CaptureMode, profile?: Profile, fps?: number, codec?: Codec | null) =>
-    invoke<EngineSnapshot>("start_recording", { mode, profile, fps, codec }),
+    inOrder<EngineSnapshot>("start_recording", { mode, profile, fps, codec }),
   stopRecording: () => invoke<FinishedDto>("stop_recording"),
   togglePause: () => invoke<boolean>("toggle_pause"),
   armReplay: (mode: CaptureMode, durationSecs: number) =>
-    invoke<EngineSnapshot>("arm_replay", { mode, durationSecs }),
-  disarmReplay: () => invoke<EngineSnapshot>("disarm_replay"),
+    inOrder<EngineSnapshot>("arm_replay", { mode, durationSecs }),
+  disarmReplay: () => inOrder<EngineSnapshot>("disarm_replay"),
   saveClip: () => invoke<ClipResult>("save_clip"),
   engineStatus: () => invoke<EngineSnapshot>("engine_status"),
   audioLevels: () => invoke<AudioLevels>("audio_levels"),

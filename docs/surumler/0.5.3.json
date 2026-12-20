@@ -1,0 +1,38 @@
+{
+  "en": [
+    "The whole app now speaks English, Turkish, Spanish and Simplified Chinese: the window, notifications, tray menu and warnings.",
+    "You can change the language at the top of Settings. It switches right away.",
+    "When a new version is out, the app tells you at start and lists what is new. You can update, do it later or skip that version.",
+    "After an update, the app shows what has changed, with a link to GitHub.",
+    "Fixed: a recordings folder with letters such as ğ, í or 录 in its path could not be chosen correctly.",
+    "Fixed: when two settings were changed quickly one after another, the old value could stay.",
+    "Fixed: long notifications were cut off."
+  ],
+  "tr": [
+    "Uygulamanın tamamı artık İngilizce, Türkçe, İspanyolca ve Basitleştirilmiş Çince: pencere, bildirimler, simge menüsü ve uyarılar.",
+    "Dili Ayarlar'ın en üstünden değiştirebilirsiniz. Seçtiğiniz an değişir.",
+    "Yeni sürüm çıkınca uygulama açılışta haber verir ve yenilikleri listeler. Güncelleyebilir, sonraya bırakabilir ya da o sürümü atlayabilirsiniz.",
+    "Güncellemeden sonra nelerin değiştiği, GitHub bağlantısıyla birlikte gösterilir.",
+    "Düzeltildi: yolunda ğ, í ya da 录 gibi harfler olan bir kayıt klasörü doğru seçilemiyordu.",
+    "Düzeltildi: iki ayar çok hızlı art arda değiştirilince eski değer kalabiliyordu.",
+    "Düzeltildi: uzun bildirimlerin sonu kesiliyordu."
+  ],
+  "es": [
+    "Toda la aplicación está ahora en inglés, turco, español y chino simplificado: la ventana, las notificaciones, el menú del icono y los avisos.",
+    "Puede cambiar el idioma en la parte superior de Ajustes. El cambio es inmediato.",
+    "Cuando haya una versión nueva, la aplicación avisará al iniciarse y mostrará las novedades. Puede actualizar, dejarlo para más tarde u omitir esa versión.",
+    "Después de actualizar, la aplicación muestra los cambios, con un enlace a GitHub.",
+    "Corregido: no se podía elegir bien una carpeta de grabaciones con letras como ğ, í o 录 en su ruta.",
+    "Corregido: al cambiar dos ajustes muy rápido, podía quedar el valor anterior.",
+    "Corregido: las notificaciones largas aparecían cortadas."
+  ],
+  "zh": [
+    "整个应用现已支持英语、土耳其语、西班牙语和简体中文，包括窗口、通知、托盘菜单和警告。",
+    "您可以在“设置”顶部更改语言，立即生效。",
+    "有新版本时，应用会在启动时提示并列出新内容。您可以立即更新、稍后更新或跳过该版本。",
+    "更新后，应用会显示更改内容，并提供 GitHub 链接。",
+    "已修复：路径中包含 ğ、í 或 录 等字符的录制文件夹无法正确选择。",
+    "已修复：快速连续更改两项设置时，可能会保留旧值。",
+    "已修复：较长的通知显示不完整。"
+  ]
+}

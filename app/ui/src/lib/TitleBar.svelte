@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { inTauri } from "./api";
+  import { t } from "./i18n.svelte";
   let {
     update = null,
     step = null,
@@ -24,16 +25,16 @@
       <button
         class="update num"
         disabled={step !== null || blocked !== null}
-        title={blocked ?? `Sürüm ${update} indirilip kurulur, uygulama yeniden açılır`}
+        title={blocked ?? t("updateTip", update)}
         onclick={onUpdate}
       >
-        {step ?? "Yeni sürüme güncelle"}
+        {step ?? t("updateButton")}
       </button>
     {/if}
-    <button class="win-btn" aria-label="Simge durumuna küçült" onclick={() => win?.minimize()}>
+    <button class="win-btn" aria-label={t("minimize")} onclick={() => win?.minimize()}>
       <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" /></svg>
     </button>
-    <button class="win-btn close" aria-label="Kapat" onclick={() => win?.close()}>
+    <button class="win-btn close" aria-label={t("close")} onclick={() => win?.close()}>
       <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 2l8 8m0-8l-8 8" stroke="currentColor" /></svg>
     </button>
   </div>

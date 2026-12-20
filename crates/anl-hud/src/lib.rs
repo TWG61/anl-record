@@ -14,6 +14,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 const TOAST_W: i32 = 296;
 const TOAST_H: i32 = 58;
+/// Height when the second text needs two lines (long error messages).
+const TOAST_H_TALL: i32 = 72;
 const MARGIN: i32 = 18;
 const WM_SHOW_TOAST: u32 = WM_APP + 21;
 
@@ -71,7 +73,7 @@ impl Notifier {
                 };
                 let _ = RegisterClassExW(&wc);
 
-                let (x, y) = bottom_right_xy();
+                let (x, y) = bottom_right_xy(TOAST_H);
                 let Ok(hwnd) = CreateWindowExW(
                     WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
                     cls,
@@ -90,8 +92,6 @@ impl Notifier {
                     return;
                 };
 
-                let rgn = CreateRoundRectRgn(0, 0, TOAST_W + 1, TOAST_H + 1, 16, 16);
-                let _ = SetWindowRgn(hwnd, Some(rgn), true);
                 let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 236, LWA_ALPHA);
                 // Strictly invisible in recordings!
                 let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
@@ -152,7 +152,7 @@ impl Drop for Notifier {
     }
 }
 
-fn bottom_right_xy() -> (i32, i32) {
+fn bottom_right_xy(height: i32) -> (i32, i32) {
     unsafe {
         let mut work = RECT::default();
         let _ = SystemParametersInfoW(
@@ -165,15 +165,51 @@ fn bottom_right_xy() -> (i32, i32) {
             work.right = GetSystemMetrics(SM_CXSCREEN);
             work.bottom = GetSystemMetrics(SM_CYSCREEN);
         }
-        (work.right - TOAST_W - MARGIN, work.bottom - TOAST_H - MARGIN)
+        (work.right - TOAST_W - MARGIN, work.bottom - height - MARGIN)
     }
+}
+
+unsafe fn subtitle_font() -> HFONT {
+    CreateFontW(
+        13, 0, 0, 0, FW_NORMAL.0 as i32, 0, 0, 0, DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+        (VARIABLE_PITCH.0 | FF_SWISS.0) as u32, w!("Segoe UI"),
+    )
+}
+
+/// True if the text is wider than one line of the popup.
+unsafe fn needs_two_lines(hwnd: HWND, text: &str) -> bool {
+    if text.is_empty() {
+        return false;
+    }
+    let dc = GetDC(Some(hwnd));
+    let font = subtitle_font();
+    let old = SelectObject(dc, font.into());
+    let mut w: Vec<u16> = text.encode_utf16().collect();
+    let mut r = RECT::default();
+    let _ = DrawTextW(dc, &mut w, &mut r, DT_LEFT | DT_SINGLELINE | DT_CALCRECT);
+    SelectObject(dc, old);
+    let _ = DeleteObject(font.into());
+    ReleaseDC(Some(hwnd), dc);
+    r.right > TOAST_W - 14 - 24
 }
 
 unsafe extern "system" fn toast_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match msg {
         WM_SHOW_TOAST => {
-            let (x, y) = bottom_right_xy();
-            let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, TOAST_W, TOAST_H, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            let text = ACTIVE_TOAST.lock().unwrap().as_ref().map(|t| t.subtitle.clone()).unwrap_or_default();
+            let tall = needs_two_lines(hwnd, &text);
+            if tall {
+                // A longer text needs more time to read.
+                if let Some(t) = ACTIVE_TOAST.lock().unwrap().as_mut() {
+                    t.expires = Instant::now() + Duration::from_millis(5000);
+                }
+            }
+            let h = if tall { TOAST_H_TALL } else { TOAST_H };
+            // The window owns the region from here on.
+            let _ = SetWindowRgn(hwnd, Some(CreateRoundRectRgn(0, 0, TOAST_W + 1, h + 1, 16, 16)), false);
+            let (x, y) = bottom_right_xy(h);
+            let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, TOAST_W, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             let _ = InvalidateRect(Some(hwnd), None, false);
             LRESULT(0)
         }
@@ -210,14 +246,17 @@ unsafe fn paint_toast(hwnd: HWND) {
     let mut ps = PAINTSTRUCT::default();
     let hdc = BeginPaint(hwnd, &mut ps);
     let payload = ACTIVE_TOAST.lock().unwrap().clone();
+    let mut client = RECT::default();
+    let _ = GetClientRect(hwnd, &mut client);
+    let height = client.bottom.max(TOAST_H);
 
     let mem = CreateCompatibleDC(Some(hdc));
-    let bmp = CreateCompatibleBitmap(hdc, TOAST_W, TOAST_H);
+    let bmp = CreateCompatibleBitmap(hdc, TOAST_W, height);
     let old_bmp = SelectObject(mem, bmp.into());
 
     // Dark obsidian glass (#0D0F14 -> BGR 0x140F0D)
     let bg = CreateSolidBrush(COLORREF(0x0017120F));
-    let full = RECT { left: 0, top: 0, right: TOAST_W, bottom: TOAST_H };
+    let full = RECT { left: 0, top: 0, right: TOAST_W, bottom: height };
     FillRect(mem, &full, bg);
     let _ = DeleteObject(bg.into());
 
@@ -236,14 +275,14 @@ unsafe fn paint_toast(hwnd: HWND) {
         let border_pen = CreatePen(PS_SOLID, 1, COLORREF(0x00342E28));
         let op = SelectObject(mem, border_pen.into());
         let ob = SelectObject(mem, GetStockObject(NULL_BRUSH));
-        let _ = RoundRect(mem, 0, 0, TOAST_W, TOAST_H, 16, 16);
+        let _ = RoundRect(mem, 0, 0, TOAST_W, height, 16, 16);
         SelectObject(mem, op);
         SelectObject(mem, ob);
         let _ = DeleteObject(border_pen.into());
 
         // Left vertical accent pill
         let bar_br = CreateSolidBrush(accent);
-        let bar_rect = RECT { left: 10, top: 12, right: 14, bottom: TOAST_H - 12 };
+        let bar_rect = RECT { left: 10, top: 12, right: 14, bottom: height - 12 };
         FillRect(mem, &bar_rect, bar_br);
         let _ = DeleteObject(bar_br.into());
 
@@ -253,11 +292,7 @@ unsafe fn paint_toast(hwnd: HWND) {
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
             (VARIABLE_PITCH.0 | FF_SWISS.0) as u32, w!("Segoe UI"),
         );
-        let f_sub = CreateFontW(
-            13, 0, 0, 0, FW_NORMAL.0 as i32, 0, 0, 0, DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-            (VARIABLE_PITCH.0 | FF_SWISS.0) as u32, w!("Segoe UI"),
-        );
+        let f_sub = subtitle_font();
 
         let of = SelectObject(mem, f_title.into());
         SetTextColor(mem, COLORREF(0x00F1EAE8));
@@ -268,15 +303,16 @@ unsafe fn paint_toast(hwnd: HWND) {
         SelectObject(mem, f_sub.into());
         SetTextColor(mem, COLORREF(0x00A69486));
         let mut ws: Vec<u16> = p.subtitle.encode_utf16().collect();
-        let mut rs = RECT { left: 24, top: 32, right: TOAST_W - 14, bottom: 52 };
-        let _ = DrawTextW(mem, &mut ws, &mut rs, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+        let mut rs = RECT { left: 24, top: 32, right: TOAST_W - 14, bottom: height - 6 };
+        let lines = if height > TOAST_H { DT_WORDBREAK | DT_EDITCONTROL } else { DT_SINGLELINE };
+        let _ = DrawTextW(mem, &mut ws, &mut rs, DT_LEFT | lines | DT_END_ELLIPSIS);
 
         SelectObject(mem, of);
         let _ = DeleteObject(f_title.into());
         let _ = DeleteObject(f_sub.into());
     }
 
-    let _ = BitBlt(hdc, 0, 0, TOAST_W, TOAST_H, Some(mem), 0, 0, SRCCOPY);
+    let _ = BitBlt(hdc, 0, 0, TOAST_W, height, Some(mem), 0, 0, SRCCOPY);
     SelectObject(mem, old_bmp);
     let _ = DeleteObject(bmp.into());
     let _ = DeleteDC(mem);

@@ -1,6 +1,7 @@
 //! Multi-track crash-safe MKV writing, lossless MKV → MP4 remuxing, and
 //! direct RAM-to-MP4 clip muxing for Instant Replay.
 
+use anl_core::i18n::{tr, Text};
 use anl_core::{AudioStreamParams, Codec, EncodedPacket, Error, Result, StreamKind, StreamParams};
 use anl_ffmpeg_sys as ff;
 use std::collections::HashMap;
@@ -477,7 +478,7 @@ pub fn mux_packets_to_mp4(
     packets: &[EncodedPacket],
 ) -> Result<RemuxReport> {
     if packets.is_empty() {
-        return Err(Error::msg("Tampon henüz dolmadı, 1–2 saniye bekleyip tekrar deneyin"));
+        return Err(Error::msg(tr(Text::ReplayNotReady)));
     }
     if let Some(dir) = dst.parent() {
         std::fs::create_dir_all(dir)?;
@@ -487,7 +488,7 @@ pub fn mux_packets_to_mp4(
     let kf_idx = packets
         .iter()
         .position(|p| p.kind == StreamKind::Video && p.keyframe)
-        .ok_or_else(|| Error::msg("Tamponda henüz anahtar kare (IDR) oluşmadı, 1–2 saniye bekleyin"))?;
+        .ok_or_else(|| Error::msg(tr(Text::ReplayNotReady)))?;
     let video_base_us = packets[kf_idx].pts_us;
     let video_base_pts = packets[kf_idx].pts;
     let video_base_dts = packets[kf_idx].dts;
@@ -672,7 +673,7 @@ pub fn mux_packets_to_mp4(
         }
         if pout == 0 {
             let _ = std::fs::remove_file(dst);
-            return Err(Error::msg("Klip boş (yazılacak paket bulunamadı)"));
+            return Err(Error::msg(tr(Text::ReplayNotReady)));
         }
         Ok(RemuxReport { packets_in: pout, packets_out: pout, duration_secs: max_secs })
     }

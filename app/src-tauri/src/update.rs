@@ -4,8 +4,11 @@
 //! downloads its installer, checks the signature and hands over to the installer, which
 //! replaces the app and starts it again. Nothing is installed without the user's click.
 
-use crate::AppState;
+use crate::{AppState, CREATE_NO_WINDOW};
+use anl_core::i18n::{tr, Text};
 use serde::Serialize;
+use std::collections::HashMap;
+use std::os::windows::process::CommandExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -15,35 +18,52 @@ use tauri_plugin_updater::{Error, Update, UpdaterExt};
 /// The window is recreated after every recording; do not ask the server each time.
 const ASK_AGAIN_AFTER: Duration = Duration::from_secs(3 * 60 * 60);
 
+const RELEASES: &str = "https://github.com/TWG61/anl-record/releases";
+
+/// What is new in this version, written for its release (`scripts/yayinla.ps1` publishes the same file).
+const OWN_NOTES: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/surumler/", env!("CARGO_PKG_VERSION"), ".json"));
+
+/// Language ("en", "tr", ...) to the list of changes.
+type Notes = HashMap<String, Vec<String>>;
+
 #[derive(Default)]
 pub struct UpdateState {
     found: Mutex<Option<(Instant, Option<Update>)>>,
     /// A verified installer that could not run yet because a recording had started.
     package: Mutex<Option<(String, Vec<u8>)>>,
     busy: AtomicBool,
+    /// The version the user wants to install later; not asked again until the next start.
+    later: Mutex<Option<String>>,
 }
 
 #[derive(Serialize)]
 pub struct UpdateInfo {
     version: String,
-    notes: Option<String>,
+    notes: Notes,
+    /// Whether to ask the user now, in a window.
+    ask: bool,
+}
+
+#[derive(Serialize)]
+pub struct WhatsNew {
+    version: &'static str,
+    notes: Notes,
 }
 
 fn message(e: Error) -> String {
     log::warn!("update: {e}");
-    match e {
-        Error::EmptyEndpoints => "Güncelleme adresi henüz ayarlanmamış.",
+    let text = match e {
+        Error::EmptyEndpoints => Text::UpdateNoAddress,
         Error::Minisign(_)
         | Error::Base64(_)
         | Error::SignatureUtf8(_)
         | Error::SignedVersionMismatch { .. }
-        | Error::MissingSignedVersion => {
-            "İndirilen dosya doğrulanamadı, bu yüzden kurulmadı."
-        }
-        Error::ReleaseNotFound => "Yayınlanmış bir sürüm bulunamadı.",
-        _ => "Güncelleme yapılamadı. İnternet bağlantınızı denetleyip yeniden deneyin.",
-    }
-    .into()
+        | Error::MissingSignedVersion => Text::UpdateNotTrusted,
+        Error::ReleaseNotFound => Text::UpdateNoRelease,
+        _ => Text::UpdateFailed,
+    };
+    tr(text).into()
 }
 
 /// Installers of earlier updates stay in the temp folder; remove them.
@@ -78,7 +98,50 @@ pub async fn check_update(app: AppHandle, force: bool) -> Result<Option<UpdateIn
             u
         }
     };
-    Ok(update.map(|u| UpdateInfo { version: u.version, notes: u.body }))
+    Ok(update.map(|u| {
+        let st = app.state::<AppState>();
+        let skipped = st.settings.lock().unwrap().skipped_update.as_ref() == Some(&u.version);
+        let later = state.later.lock().unwrap().as_ref() == Some(&u.version);
+        UpdateInfo {
+            ask: force || !(skipped || later || st.snapshot().recording),
+            notes: u.raw_json.get("notes_i18n").cloned().and_then(|n| serde_json::from_value(n).ok()).unwrap_or_default(),
+            version: u.version,
+        }
+    }))
+}
+
+#[tauri::command]
+pub fn postpone_update(state: tauri::State<UpdateState>, version: String) {
+    *state.later.lock().unwrap() = Some(version);
+}
+
+/// Once, on the first start after an update: what the new version brings.
+#[tauri::command]
+pub fn whats_new(state: tauri::State<AppState>) -> Option<WhatsNew> {
+    state.just_updated.swap(false, Ordering::Relaxed).then(|| WhatsNew {
+        version: env!("CARGO_PKG_VERSION"),
+        notes: serde_json::from_str(OWN_NOTES).unwrap_or_default(),
+    })
+}
+
+/// Shows the page of a version on GitHub in the browser.
+#[tauri::command(async)]
+pub fn open_release(version: String) -> Result<(), String> {
+    if version.is_empty() || !version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-')) {
+        return Err(tr(Text::UpdateNoRelease).into());
+    }
+    std::process::Command::new("explorer")
+        .creation_flags(CREATE_NO_WINDOW)
+        .arg(format!("{RELEASES}/tag/v{version}"))
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// True when `now` is a higher version than `before`.
+pub fn is_newer(now: &str, before: &str) -> bool {
+    let parts = |v: &str| v.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    parts(now) > parts(before)
 }
 
 /// Returns only when something went wrong: on success the app exits and the installer restarts it.
@@ -86,7 +149,7 @@ pub async fn check_update(app: AppHandle, force: bool) -> Result<Option<UpdateIn
 pub async fn install_update(app: AppHandle) -> Result<(), String> {
     let state = app.state::<UpdateState>();
     if state.busy.swap(true, Ordering::SeqCst) {
-        return Err("Güncelleme zaten sürüyor.".into());
+        return Err(tr(Text::UpdateBusy).into());
     }
     let res = run_install(&app, &state).await;
     state.busy.store(false, Ordering::SeqCst);
@@ -94,12 +157,11 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
 }
 
 async fn run_install(app: &AppHandle, state: &UpdateState) -> Result<(), String> {
-    const RECORDING: &str = "Kayıt sürüyor. Kayıt bitince güncelleyebilirsiniz.";
     if app.state::<AppState>().snapshot().recording {
-        return Err(RECORDING.into());
+        return Err(tr(Text::UpdateWhileRecording).into());
     }
     let update = state.found.lock().unwrap().as_ref().and_then(|(_, u)| u.clone());
-    let update = update.ok_or("Yeni sürüm bulunamadı.")?;
+    let update = update.ok_or(tr(Text::UpdateNoRelease))?;
 
     let ready = state.package.lock().unwrap().take().filter(|(v, _)| *v == update.version);
     let bytes = match ready {
@@ -130,7 +192,7 @@ async fn run_install(app: &AppHandle, state: &UpdateState) -> Result<(), String>
         let _guard = st.action_lock.lock().unwrap();
         if st.snapshot().recording {
             *app.state::<UpdateState>().package.lock().unwrap() = Some((update.version.clone(), bytes));
-            return Err(RECORDING.into());
+            return Err(tr(Text::UpdateWhileRecording).into());
         }
         let _ = app.emit("update-progress", 100);
         // Instant replay starts again by itself after the restart.
@@ -142,4 +204,26 @@ async fn run_install(app: &AppHandle, state: &UpdateState) -> Result<(), String>
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn own_notes_exist_in_every_language() {
+        let notes: Notes = serde_json::from_str(OWN_NOTES).unwrap();
+        for l in anl_core::i18n::Lang::ALL {
+            let key = serde_json::to_value(l).unwrap().as_str().unwrap().to_string();
+            assert!(notes.get(&key).is_some_and(|n| !n.is_empty() && n.iter().all(|s| !s.trim().is_empty())), "{key}");
+        }
+    }
+
+    #[test]
+    fn compares_versions_as_numbers() {
+        assert!(is_newer("0.5.10", "0.5.9"));
+        assert!(is_newer("1.0.0", "0.9.9"));
+        assert!(!is_newer("0.5.3", "0.5.3"));
+        assert!(!is_newer("0.5.2", "0.5.3"));
+    }
 }

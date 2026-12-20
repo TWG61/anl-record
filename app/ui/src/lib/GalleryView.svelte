@@ -1,5 +1,6 @@
 <script lang="ts">
   import { thumbUrl, type RecordingEntry } from "./api";
+  import { dateTime, t } from "./i18n.svelte";
 
   let {
     items,
@@ -54,9 +55,6 @@
       ? `${h}:${String(m).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`
       : `${m}:${String(t % 60).padStart(2, "0")}`;
   }
-  function when(unix: number): string {
-    return new Date(unix * 1000).toLocaleString("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
-  }
   function fmtSize(mb: number): string {
     return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(1)} MB`;
   }
@@ -73,17 +71,17 @@
 
 <div class="flex items-center justify-between gap-4">
   <div>
-    <h1 class="page-title">Kayıtlarım</h1>
-    <p class="hint num m-0 mt-1">{filtered.length} video, {fmtSize(totalMb)}</p>
+    <h1 class="page-title">{t("navRecordings")}</h1>
+    <p class="hint num m-0 mt-1">{t("videoCount", filtered.length, fmtSize(totalMb))}</p>
   </div>
   <div class="flex items-center gap-2">
-    <input class="field w-[200px]" type="search" placeholder="Oyun ya da dosya ara" aria-label="Ara" bind:value={query} />
-    <select class="field max-w-[180px]" aria-label="Klasör" bind:value={filter}>
+    <input class="field w-[200px]" type="search" placeholder={t("searchRecordings")} aria-label={t("search")} bind:value={query} />
+    <select class="field max-w-[180px]" aria-label={t("folder")} bind:value={filter}>
       {#each folders as f}
-        <option value={f}>{f === "ALL" ? "Tümü" : f === "CLIPS" ? "Klipler" : f}</option>
+        <option value={f}>{f === "ALL" ? t("all") : f === "CLIPS" ? t("clips") : f}</option>
       {/each}
     </select>
-    <button class="btn" onclick={onRefresh}>Yenile</button>
+    <button class="btn" onclick={onRefresh}>{t("refresh")}</button>
   </div>
 </div>
 
@@ -92,7 +90,7 @@
     {@const src = thumbUrl(r.thumbnail)}
     {@const busy = busyPath === r.path}
     <article class="panel flex flex-col overflow-hidden">
-      <button class="thumb" onclick={() => onPlay(r)} aria-label="{r.folder} kaydını oynat">
+      <button class="thumb" onclick={() => onPlay(r)} aria-label={t("playOf", r.folder)}>
         {#if src}
           <img {src} alt="" loading="lazy" />
         {:else}
@@ -102,13 +100,13 @@
       </button>
       <div class="flex flex-col gap-2 p-3">
         <div class="min-w-0">
-          <div class="truncate font-semibold">{r.folder}{r.is_clip ? " (klip)" : ""}</div>
-          <div class="hint num truncate" title={r.name}>{when(r.modified_unix)}, {fmtSize(r.size_mb)}</div>
+          <div class="truncate font-semibold">{r.is_clip ? t("clipOf", r.folder) : r.folder}</div>
+          <div class="hint num truncate" title={r.name}>{dateTime(r.modified_unix)}, {fmtSize(r.size_mb)}</div>
         </div>
         <div class="flex items-center gap-1">
           <select
             class="field min-w-0 flex-1"
-            aria-label="Kopya oluştur"
+            aria-label={t("makeCopy")}
             disabled={busyPath !== null}
             value=""
             onchange={(e) => {
@@ -118,18 +116,18 @@
               else if (v === "small") onOptimizeAv1(r);
             }}
           >
-            <option value="">{busy ? "Hazırlanıyor…" : "Kopya oluştur"}</option>
-            <option value="share">Paylaşım için (her yerde açılır)</option>
-            <option value="small">Arşiv için (daha küçük dosya)</option>
+            <option value="">{busy ? t("preparing") : t("makeCopy")}</option>
+            <option value="share">{t("copyShare")}</option>
+            <option value="small">{t("copySmall")}</option>
           </select>
-          <button class="btn icon" title="Klasörde göster" aria-label="Klasörde göster" onclick={() => onOpen(r)}>
+          <button class="btn icon" title={t("showInFolder")} aria-label={t("showInFolder")} onclick={() => onOpen(r)}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" /></svg>
           </button>
           <button
             class="btn icon"
             class:danger={confirming === r.path}
-            title={confirming === r.path ? "Silmek için yeniden tıklayın" : "Sil"}
-            aria-label={confirming === r.path ? "Silmeyi onayla" : "Sil"}
+            title={confirming === r.path ? t("deleteAgain") : t("remove")}
+            aria-label={confirming === r.path ? t("deleteConfirm") : t("remove")}
             onclick={() => del(r)}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3" /></svg>
@@ -138,7 +136,7 @@
       </div>
     </article>
   {:else}
-    <p class="hint col-span-3 m-0">{items.length ? "Aramaya uyan kayıt yok." : "Henüz kayıt yok."}</p>
+    <p class="hint col-span-3 m-0">{items.length ? t("noMatch") : t("noRecordings")}</p>
   {/each}
 </div>
 

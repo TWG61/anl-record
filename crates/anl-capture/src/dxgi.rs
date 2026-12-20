@@ -1,6 +1,7 @@
 //! DXGI Desktop Duplication with the cursor drawn on the GPU.
 
 use crate::Poll;
+use anl_core::i18n::{tr, Text};
 use anl_core::Result;
 use anl_gpu::{win_err, CursorSnapshot, GpuContext, GpuCursorOverlay};
 use windows::core::Interface;
@@ -33,12 +34,7 @@ impl DxgiCapture {
         capture_cursor: bool,
     ) -> Result<Self> {
         let output = gpu.output1(output_index)?;
-        let dup = unsafe { output.DuplicateOutput(&gpu.device) }.map_err(|e| {
-            win_err(
-                "DuplicateOutput (ekran kilitli olabilir veya başka bir uygulama erişimi engelliyor)",
-                e,
-            )
-        })?;
+        let dup = unsafe { output.DuplicateOutput(&gpu.device) }.map_err(|e| win_err(tr(Text::ScreenBlocked), e))?;
         let desc = unsafe { dup.GetDesc() };
         let (width, height) = (desc.ModeDesc.Width, desc.ModeDesc.Height);
         let (canvas, cursor_overlay) = Self::surfaces(gpu, width, height, capture_cursor)?;

@@ -1,6 +1,8 @@
 //! Shared types for AnL Record: codecs, tuned compression profiles, capture
 //! modes, multi-track audio & replay settings, and persistent TOML config.
 
+pub mod i18n;
+
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -55,7 +57,7 @@ pub enum Error {
     Win(String),
     #[error("FFmpeg error: {0}")]
     Ffmpeg(String),
-    #[error("no usable hardware encoder found")]
+    #[error("{}", i18n::tr(i18n::Text::NoEncoder))]
     NoEncoder,
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
@@ -104,7 +106,7 @@ impl Backend {
             Backend::Nvenc => "NVENC",
             Backend::Amf => "AMF",
             Backend::Qsv => "QuickSync",
-            Backend::Software => "CPU (Uyumlu)",
+            Backend::Software => "CPU",
         }
     }
     pub fn from_vendor_id(id: u32) -> Option<Backend> {
@@ -360,6 +362,12 @@ pub struct AppSettings {
     pub notification_sounds: bool,
     pub hud_position: HudPosition,
     pub keep_mkv: bool,
+    /// `None` = not chosen in Settings: follow the installer, then Windows.
+    pub language: Option<i18n::Lang>,
+    /// The version the user does not want to be asked about again.
+    pub skipped_update: Option<String>,
+    /// The version that ran last, to notice that an update happened.
+    pub last_version: Option<String>,
     pub audio: AudioConfig,
     pub replay: ReplayConfig,
     pub hotkeys: HotkeyConfig,
@@ -383,6 +391,9 @@ impl Default for AppSettings {
             notification_sounds: true,
             hud_position: HudPosition::BottomRight,
             keep_mkv: false,
+            language: None,
+            skipped_update: None,
+            last_version: None,
             audio: AudioConfig::default(),
             replay: ReplayConfig::default(),
             hotkeys: HotkeyConfig::default(),

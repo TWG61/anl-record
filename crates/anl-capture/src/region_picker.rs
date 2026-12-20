@@ -151,7 +151,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
 
             SetBkMode(mem, TRANSPARENT);
             SetTextColor(mem, COLORREF(0x00F1EAE8));
-            let hint = "Bölge seçmek için sürükleyin  ·  İptal: ESC veya Sağ Tık";
+            let hint = anl_core::i18n::tr(anl_core::i18n::Text::PickRegion);
             let mut hint_w: Vec<u16> = hint.encode_utf16().collect();
             let mut banner = RECT { left: 0, top: 28, right: client.right, bottom: 72 };
             let _ = DrawTextW(mem, &mut hint_w, &mut banner, DT_CENTER | DT_SINGLELINE);
@@ -203,7 +203,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
 pub fn pick_region() -> Result<Option<PickedRegion>> {
     let outputs = enumerate_outputs()?;
     if outputs.is_empty() {
-        return Err(Error::msg("no monitors detected"));
+        return Err(Error::msg(anl_core::i18n::tr(anl_core::i18n::Text::NoMonitor)));
     }
 
     let handle = std::thread::Builder::new()

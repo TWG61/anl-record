@@ -1,13 +1,15 @@
 ﻿# AnL Record: yeni sürüm hazırlar (derler, imzalar, GitHub'a yüklenecek iki dosyayı üretir).
 #
-#   powershell -ExecutionPolicy Bypass -File .\scripts\yayinla.ps1 -Surum 0.5.2 -Notlar "Neler değişti"
+#   powershell -ExecutionPolicy Bypass -File .\scripts\yayinla.ps1 -Surum 0.5.4
+#
+# Önce docs\surumler\0.5.4.json dosyasına yenilikleri dört dilde yazın. Aynı metin uygulamadaki
+# pencerelerde ve GitHub'daki sürüm sayfasında görünür.
 #
 # İlk kullanımda depo adresi bir kez verilir:  -Depo kullanici/depo
 # Hiçbir şeyi internete göndermez; dosyaları siz yüklersiniz (docs\YAYINLAMA.md).
 
 param(
     [Parameter(Mandatory = $true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Surum,
-    [string]$Notlar = "",
     [ValidatePattern('^$|^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Depo = "",
     [string]$Anahtar = "$env:USERPROFILE\.anl-record\guncelleme.key"
 )
@@ -19,6 +21,15 @@ $cargoPath = "$root\Cargo.toml"
 
 if (-not (Test-Path -LiteralPath $Anahtar)) {
     throw "İmza anahtarı bulunamadı: $Anahtar. Yedeğinizden geri koyun; yeni anahtar üretirseniz kurulu uygulamalar güncellenemez."
+}
+
+$notesPath = "$root\docs\surumler\$Surum.json"
+if (-not (Test-Path -LiteralPath $notesPath)) {
+    throw "Yenilikler yazılmamış: docs\surumler\$Surum.json. Önceki sürümün dosyasını kopyalayıp dört dilde doldurun."
+}
+$notes = [IO.File]::ReadAllText($notesPath) | ConvertFrom-Json
+foreach ($dil in "en", "tr", "es", "zh") {
+    if (-not @($notes.$dil | Where-Object { "$_".Trim() }).Count) { throw "docs\surumler\$Surum.json içinde '$dil' dili boş." }
 }
 
 $conf = [IO.File]::ReadAllText($confPath)
@@ -49,11 +60,24 @@ if ($LASTEXITCODE -ne 0) { throw "İmzalama başarısız (kod $LASTEXITCODE)" }
 $sig = [IO.File]::ReadAllText("$setup.sig").Trim()
 Remove-Item -LiteralPath "$setup.sig"
 
+$list = { param($lines) ($lines | ForEach-Object { "- $_" }) -join "`n" }
+$page = @(
+    "## What is new", (& $list $notes.en),
+    "## Yenilikler", (& $list $notes.tr),
+    "<details><summary>Español</summary>", (& $list $notes.es), "</details>",
+    "<details><summary>简体中文</summary>", (& $list $notes.zh), "</details>",
+    "---",
+    "Already installed? Use the update button in the app. New here? Download **AnL-Record-Setup.exe** below.",
+    "Zaten kuruluysa uygulamadaki güncelleme düğmesine basın. İlk kez kuracaksanız aşağıdaki **AnL-Record-Setup.exe** dosyasını indirin."
+) -join "`n`n"
+[IO.File]::WriteAllText("$out\notlar.md", $page + "`n", $utf8)
+
 $manifest = [ordered]@{
-    version   = $Surum
-    notes     = $Notlar
-    pub_date  = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
-    platforms = @{ "windows-x86_64" = [ordered]@{
+    version    = $Surum
+    notes      = & $list $notes.en
+    notes_i18n = [ordered]@{ en = @($notes.en); tr = @($notes.tr); es = @($notes.es); zh = @($notes.zh) }
+    pub_date   = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+    platforms  = @{ "windows-x86_64" = [ordered]@{
             signature = $sig
             url       = "https://github.com/$repo/releases/download/v$Surum/AnL-Record-Setup.exe"
         }
@@ -63,6 +87,6 @@ $manifest = [ordered]@{
 
 Write-Host "`nHazır: $out" -ForegroundColor Green
 Write-Host "1. https://github.com/$repo/releases/new sayfasını açın"
-Write-Host "2. Etiket (tag) olarak v$Surum yazın"
+Write-Host "2. Etiket (tag) olarak v$Surum yazın, açıklamaya notlar.md dosyasının içeriğini yapıştırın"
 Write-Host "3. Klasördeki iki dosyayı sürükleyip bırakın: AnL-Record-Setup.exe ve latest.json"
 Write-Host "4. 'Publish release' düğmesine basın"

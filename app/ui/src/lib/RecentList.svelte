@@ -1,5 +1,7 @@
 <script lang="ts">
   import { thumbUrl, type RecordingEntry } from "./api";
+  import { t, timeAgo } from "./i18n.svelte";
+
   let {
     items,
     onplay,
@@ -14,13 +16,6 @@
 
   let confirming = $state<string | null>(null);
 
-  function ago(unix: number): string {
-    const s = Math.max(0, Date.now() / 1000 - unix);
-    if (s < 60) return "az önce";
-    if (s < 3600) return `${Math.floor(s / 60)} dk önce`;
-    if (s < 86400) return `${Math.floor(s / 3600)} saat önce`;
-    return `${Math.floor(s / 86400)} gün önce`;
-  }
   function dur(s: number): string {
     if (!s || s <= 0) return "";
     const t = Math.round(s);
@@ -44,7 +39,7 @@
   {#each items as r (r.path)}
     {@const src = thumbUrl(r.thumbnail)}
     <div class="row flex items-center gap-3 p-2 pr-3">
-      <button class="thumb" onclick={() => onplay(r)} aria-label="{r.folder} kaydını oynat">
+      <button class="thumb" onclick={() => onplay(r)} aria-label={t("playOf", r.folder)}>
         {#if src}
           <img {src} alt="" loading="lazy" />
         {:else}
@@ -52,18 +47,18 @@
         {/if}
       </button>
       <div class="min-w-0 flex-1">
-        <div class="truncate">{r.folder}{r.is_clip ? " (klip)" : ""}</div>
-        <div class="hint num">{ago(r.modified_unix)}{dur(r.duration_secs) ? `, ${dur(r.duration_secs)}` : ""}, {size(r.size_mb)}</div>
+        <div class="truncate">{r.is_clip ? t("clipOf", r.folder) : r.folder}</div>
+        <div class="hint num">{timeAgo(r.modified_unix)}{dur(r.duration_secs) ? `, ${dur(r.duration_secs)}` : ""}, {size(r.size_mb)}</div>
       </div>
-      <button class="btn icon" title="Klasörde göster" aria-label="Klasörde göster" onclick={() => onopen(r)}>
+      <button class="btn icon" title={t("showInFolder")} aria-label={t("showInFolder")} onclick={() => onopen(r)}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" /></svg>
       </button>
       <button class="btn" class:danger={confirming === r.path} onclick={() => del(r)}>
-        {confirming === r.path ? "Emin misiniz?" : "Sil"}
+        {confirming === r.path ? t("sure") : t("remove")}
       </button>
     </div>
   {:else}
-    <div class="hint p-4">Henüz kayıt yok. İlk kaydınız burada görünecek.</div>
+    <div class="hint p-4">{t("noRecordingsHint")}</div>
   {/each}
 </div>
 

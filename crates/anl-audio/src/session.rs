@@ -3,6 +3,7 @@
 use crate::capture::{Health, JitterFifo, LiveCapture, RESERVE_FRAMES};
 use crate::process_loopback::{capture_targets, enumerate_audio_apps, ProcessLoopbackCapture};
 use crate::{block_peak, AudioShared, ComGuard, Limiter, MicDsp};
+use anl_core::i18n::{tr, Text};
 use anl_core::{AudioConfig, AudioStreamParams, EncodedPacket, MediaClock, Result, StreamKind};
 use anl_encode::{AudioEncoder, OPUS_FRAME_SAMPLES};
 use std::collections::HashMap;
@@ -199,20 +200,20 @@ impl AudioSession {
         tx: SyncSender<EncodedPacket>,
     ) -> Result<Self> {
         // Track 1 always carries everything, because players only play the first track.
-        let plan: &[(StreamKind, &str)] = match (cfg.capture_system, cfg.capture_mic, cfg.multi_track) {
+        let plan: &[(StreamKind, Text)] = match (cfg.capture_system, cfg.capture_mic, cfg.multi_track) {
             (true, true, true) => &[
-                (StreamKind::AudioMix, "Tüm sesler"),
-                (StreamKind::AudioSystem, "Bilgisayar sesi"),
-                (StreamKind::AudioMic, "Mikrofon"),
+                (StreamKind::AudioMix, Text::TrackAll),
+                (StreamKind::AudioSystem, Text::TrackSystem),
+                (StreamKind::AudioMic, Text::TrackMic),
             ],
-            (true, true, false) => &[(StreamKind::AudioMix, "Tüm sesler")],
-            (true, false, _) => &[(StreamKind::AudioSystem, "Bilgisayar sesi")],
-            (false, true, _) => &[(StreamKind::AudioMic, "Mikrofon")],
+            (true, true, false) => &[(StreamKind::AudioMix, Text::TrackAll)],
+            (true, false, _) => &[(StreamKind::AudioSystem, Text::TrackSystem)],
+            (false, true, _) => &[(StreamKind::AudioMic, Text::TrackMic)],
             (false, false, _) => &[],
         };
         let encoders = plan
             .iter()
-            .map(|(kind, title)| AudioEncoder::new(*kind, title, cfg.bitrate_kbps))
+            .map(|(kind, title)| AudioEncoder::new(*kind, tr(*title), cfg.bitrate_kbps))
             .collect::<Result<Vec<_>>>()?;
         let streams = encoders.iter().map(|e| e.params.clone()).collect();
 

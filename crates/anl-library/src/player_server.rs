@@ -300,7 +300,7 @@ unsafe fn open_preview_h264_encoder(w: i32, h: i32, fps: i32) -> Result<(CodecCt
             return Ok((ctx, pix_fmt));
         }
     }
-    Err(Error::msg("H.264 önizleme kodlayıcısı açılamadı"))
+    Err(Error::msg(anl_core::i18n::tr(anl_core::i18n::Text::PreviewFailed)))
 }
 
 fn stream_fmp4_h264(stream: &mut TcpStream, path: &Path, seek_secs: f64) -> std::io::Result<()> {

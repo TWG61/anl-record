@@ -15,10 +15,9 @@ Güncel sürüm numarası `Cargo.toml` ve `app\src-tauri\tauri.conf.json` dosyal
 - **Zayıf bilgisayarlar:** "Hafif" ayarı görüntüyü 720p'ye küçültür. 30 FPS ile birlikte ekran kartını en az yoran seçenektir.
 - **Anında Tekrar:** Son 30 saniye, 1 dakika ya da 5 dakika bellekte hazır tutulur, kısayolla kaydedilir. Normal kayıtla aynı kodlayıcıyı paylaşır.
 - **Çökmeye dayanıklı dosya:** Önce MKV yazılır, kayıt bitince yeniden sıkıştırmadan MP4'e çevrilir.
-- **Güncelleme:** Yeni sürüm çıkınca sağ üstte **Yeni sürüme güncelle** düğmesi görünür.
+- **Güncelleme:** Yeni sürüm çıkınca uygulama açılışta haber verir, yenilikleri listeler ve tek tıkla güncellenir. Sonraya bırakılabilir ya da o sürüm atlanabilir.
 - **Kısayollar:** F9 kayıt, F10 duraklat, F8 Anında Tekrar'ı kaydet, Ctrl+Shift+M mikrofon. Ayarlar'dan değişir.
-
-Uygulamanın arayüzü şimdilik yalnızca Türkçe. Kurulum İngilizce, Türkçe, İspanyolca ve Çince.
+- **Diller:** İngilizce, Türkçe, İspanyolca ve Basitleştirilmiş Çince. Uygulama, kurulumda seçilen dille açılır; Ayarlar'ın en üstünden değiştirilebilir.
 
 ## Derleme
 
@@ -34,13 +33,15 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-setup.ps1
 ```
 
 ```powershell
-# Arayüzü tarayıcıda örnek verilerle açar (http://localhost:1420, "?uyari" ses uyarısını gösterir)
+# Arayüzü tarayıcıda örnek verilerle açar (http://localhost:1420, "?dil=es&uyari" İspanyolca arayüzü ses uyarısıyla gösterir)
 npm --prefix app run dev
 ```
 
 ## Yayınlama
 
-Yeni sürüm `scripts\yayinla.ps1` ile hazırlanır ve GitHub'da yayınlanır; kurulu uygulamalar oradan güncellenir. Adımlar: [docs/YAYINLAMA.md](docs/YAYINLAMA.md). Depo adresi ayarlanmadan derlenen sürüm kendini güncelleyemez. Arayüzde düğmeyi görmek için tarayıcı önizlemesini `?guncelle` ile açın.
+Yeni sürüm `scripts\yayinla.ps1` ile hazırlanır ve GitHub'da yayınlanır; kurulu uygulamalar oradan güncellenir. Adımlar: [docs/YAYINLAMA.md](docs/YAYINLAMA.md). Depo adresi ayarlanmadan derlenen sürüm kendini güncelleyemez. Güncelleme penceresini görmek için tarayıcı önizlemesini `?guncelle`, güncelleme sonrası pencereyi görmek için `?yeni` ile açın.
+
+Penceredeki yazılar `app\ui\src\lib\i18n.svelte.ts`, bildirim ve hata yazıları `crates\anl-core\src\i18n.rs` dosyasındadır. Her yazı dört dilde yan yana durur.
 
 ## Ölçüm
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { t, type TextKey } from "./i18n.svelte";
+
   export type View = "record" | "mixer" | "replay" | "gallery" | "settings";
   let {
     view = $bindable(),
@@ -6,12 +8,12 @@
     recording = false,
   }: { view: View; replayArmed?: boolean; recording?: boolean } = $props();
 
-  const items: { id: View; label: string }[] = [
-    { id: "record", label: "Kayıt" },
-    { id: "mixer", label: "Sesler" },
-    { id: "replay", label: "Anında Tekrar" },
-    { id: "gallery", label: "Kayıtlarım" },
-    { id: "settings", label: "Ayarlar" },
+  const items: { id: View; label: TextKey }[] = [
+    { id: "record", label: "navRecord" },
+    { id: "mixer", label: "navSounds" },
+    { id: "replay", label: "navReplay" },
+    { id: "gallery", label: "navRecordings" },
+    { id: "settings", label: "navSettings" },
   ];
 </script>
 
@@ -23,11 +25,11 @@
       aria-current={view === it.id ? "page" : undefined}
       onclick={() => (view = it.id)}
     >
-      {it.label}
+      {t(it.label)}
       {#if it.id === "record" && recording}
-        <span class="state rec">Kayıtta</span>
+        <span class="state rec">{t("badgeRecording")}</span>
       {:else if it.id === "replay" && replayArmed}
-        <span class="state">Açık</span>
+        <span class="state">{t("badgeOn")}</span>
       {/if}
     </button>
   {/each}

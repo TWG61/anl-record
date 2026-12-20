@@ -6,6 +6,7 @@
 
 use anl_audio::{AudioSession, AudioShared};
 use anl_capture::{detect_foreground_game, BorderlessWindowCapture, DxgiCapture, Poll, SyntheticCapture};
+use anl_core::i18n::{fill, tr, Text};
 use anl_core::{
     AudioStreamParams, CaptureMode, EncodedPacket, EngineState, Error, MediaClock, RecordConfig, RecordStats, Result,
     StreamKind, StreamParams,
@@ -328,13 +329,13 @@ impl PipelineHandle {
     /// and supports rapid back-to-back clip saves with guaranteed unique filenames.
     pub fn start_save_clip(&self, output_dir: &Path, auto_game: bool) -> Result<Receiver<Result<ClipResult>>> {
         if !self.is_replay_armed() {
-            return Err(Error::msg("Anında Tekrar açık değil — önce Anında Tekrar sekmesinden Başlat'a tıklayın"));
+            return Err(Error::msg(tr(Text::ReplayOff)));
         }
         let Some((snap, param_sets)) = self.replay.snapshot() else {
-            return Err(Error::msg("Anında Tekrar açık değil — önce Anında Tekrar sekmesinden Başlat'a tıklayın"));
+            return Err(Error::msg(tr(Text::ReplayOff)));
         };
         if snap.is_empty() {
-            return Err(Error::msg("Tampon henüz dolmadı, 1–2 saniye bekleyip tekrar deneyin"));
+            return Err(Error::msg(tr(Text::ReplayNotReady)));
         }
 
         let folder = resolve_folder(&self.config.mode, auto_game);
@@ -376,7 +377,7 @@ impl PipelineHandle {
 
     pub fn save_clip(&self, output_dir: &Path, auto_game: bool) -> Result<ClipResult> {
         let rrx = self.start_save_clip(output_dir, auto_game)?;
-        rrx.recv().map_err(|_| Error::msg("klip kaydetme iş parçacığı beklenmedik şekilde sonlandı"))?
+        rrx.recv().map_err(|_| Error::msg(tr(Text::ClipFailed)))?
     }
 
     pub fn is_recording(&self) -> bool {
@@ -564,7 +565,7 @@ impl CaptureSource {
     fn reacquire(&mut self) -> Result<bool> {
         match self {
             CaptureSource::Dxgi(c) => c.reacquire(),
-            CaptureSource::Window(_) => Err(Error::msg("Kaydedilen pencere kapatıldı")),
+            CaptureSource::Window(_) => Err(Error::msg(tr(Text::WindowClosed))),
             CaptureSource::Synthetic(_) => Ok(true),
         }
     }
@@ -602,7 +603,7 @@ fn capture_thread(
     )> {
         let outputs = enumerate_outputs()?;
         if outputs.is_empty() {
-            return Err(Error::msg("bağlı monitör bulunamadı"));
+            return Err(Error::msg(tr(Text::NoMonitor)));
         }
 
         let (mon_idx, crop_opt) = match &cfg.mode {
@@ -806,7 +807,7 @@ fn capture_thread(
                 }
             }
             Err(e) => {
-                fail(format!("Görüntü alınamadı: {e}"));
+                fail(fill(Text::PictureLost, &[&e]));
                 break;
             }
         }
@@ -823,7 +824,7 @@ fn capture_thread(
                     picture = None;
                 }
                 Err(e) => {
-                    fail(format!("Yeni çözünürlüğe geçilemedi: {e}"));
+                    fail(fill(Text::ResizeFailed, &[&e]));
                     break;
                 }
             }
@@ -834,17 +835,17 @@ fn capture_thread(
             let frame = match encoder.alloc_frame() {
                 Ok(f) => f,
                 Err(e) => {
-                    fail(format!("Ekran kartı belleği ayrılamadı: {e}"));
+                    fail(fill(Text::GpuMemory, &[&e]));
                     break;
                 }
             };
             let ptr = frame.texture_ptr();
             let Some(dst_tex) = (unsafe { borrow_texture(&ptr) }) else {
-                fail("Kodlayıcı yüzeyi alınamadı".into());
+                fail(tr(Text::SurfaceLost).into());
                 break;
             };
             if let Err(e) = conv.convert(src_tex, dst_tex, frame.slice()) {
-                fail(format!("Görüntü dönüştürülemedi: {e}"));
+                fail(fill(Text::ConvertFailed, &[&e]));
                 break;
             }
             picture = Some(frame);
@@ -856,7 +857,7 @@ fn capture_thread(
         if let Err(e) = encoder.encode(hw_frame, pts_90k, idr, &mut |pkt| {
             let _ = pkt_tx.send(pkt);
         }) {
-            fail(format!("Video kodlanamadı: {e}"));
+            fail(fill(Text::EncodeFailed, &[&e]));
             break;
         }
         counters.encoded.fetch_add(1, Ordering::Relaxed);
@@ -1016,7 +1017,7 @@ impl ActiveRecording {
     fn finish_and_remux(self, session: SessionInfo, counters: &SharedCounters) -> RecordResult {
         let mut warning = self.write_err;
         if let Err(e) = self.writer.finish() {
-            let msg = format!("MKV kapatma hatası: {e}");
+            let msg = fill(Text::MkvCloseFailed, &[&e]);
             warning = Some(warning.map_or(msg.clone(), |w| format!("{w}; {msg}")));
         }
 
@@ -1032,14 +1033,14 @@ impl ActiveRecording {
                     let _ = std::fs::remove_file(&self.mkv_path);
                 }
             }
-            Ok(rep) => {
+            Ok(_) => {
                 let _ = std::fs::remove_file(&self.mp4_path);
-                let msg = format!("MP4 remux boş ({} paket); MKV korundu", rep.packets_out);
+                let msg = tr(Text::Mp4Empty).to_string();
                 warning = Some(warning.map_or(msg.clone(), |w| format!("{w}; {msg}")));
             }
             Err(e) => {
                 let _ = std::fs::remove_file(&self.mp4_path);
-                let msg = format!("MP4 remux başarısız ({e}); MKV korundu");
+                let msg = fill(Text::Mp4Failed, &[&e]);
                 warning = Some(warning.map_or(msg.clone(), |w| format!("{w}; {msg}")));
             }
         }
@@ -1073,7 +1074,7 @@ fn fanout_thread(
     let handle_cmd = |cmd: FanoutCmd, rec: &mut Option<ActiveRecording>, running: &mut bool| match cmd {
         FanoutCmd::StartRecording { mkv_path, mp4_path, folder, keep_mkv, reply } => {
             if rec.is_some() {
-                let _ = reply.send(Err(Error::msg("zaten aktif bir kayıt var")));
+                let _ = reply.send(Err(Error::msg(tr(Text::AlreadyRecording))));
                 return;
             }
             match MkvWriter::create(&mkv_path, &vparams, &aparams) {
@@ -1131,7 +1132,7 @@ fn fanout_thread(
                     }
                 }
                 None => {
-                    let _ = reply.send(Err(Error::msg("aktif kayıt yok")));
+                    let _ = reply.send(Err(Error::msg(tr(Text::NotRecording))));
                 }
             }
         }

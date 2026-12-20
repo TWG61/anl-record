@@ -49,7 +49,7 @@ impl BorderlessWindowCapture {
     pub fn new(gpu: &GpuContext, hwnd_raw: isize, capture_cursor: bool) -> Result<Self> {
         let hwnd = HWND(hwnd_raw as *mut _);
         if !unsafe { IsWindow(Some(hwnd)).as_bool() } {
-            return Err(Error::msg("seçilen pencere artık açık değil"));
+            return Err(Error::msg(anl_core::i18n::tr(anl_core::i18n::Text::WindowGone)));
         }
         let mut rect = RECT::default();
         unsafe { GetWindowRect(hwnd, &mut rect) }.map_err(|e| Error::Win(format!("GetWindowRect: {e}")))?;

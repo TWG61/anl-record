@@ -1,6 +1,7 @@
 //! WASAPI endpoint capture that survives unplugged, switched and busy devices.
 
 use crate::{device_id, StereoResampler};
+use anl_core::i18n::{tr, Text};
 use anl_encode::OPUS_FRAME_SAMPLES;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -49,25 +50,19 @@ impl Health {
     pub fn system_text(self) -> Option<&'static str> {
         match self {
             Self::Ok => None,
-            Self::Fallback => {
-                Some("Seçtiğiniz hoparlör/kulaklık bağlı değil. Ses, Windows'un varsayılan çıkışından kaydediliyor.")
-            }
-            Self::NoDevice => Some("Bağlı hoparlör ya da kulaklık yok. Bilgisayar sesi kaydedilemiyor."),
-            Self::Failed | Self::Blocked => {
-                Some("Bilgisayar sesi açılamadı. Başka bir program ses aygıtını tek başına kullanıyor olabilir.")
-            }
+            Self::Fallback => Some(tr(Text::SpeakerFallback)),
+            Self::NoDevice => Some(tr(Text::SpeakerNone)),
+            Self::Failed | Self::Blocked => Some(tr(Text::SpeakerFailed)),
         }
     }
 
     pub fn mic_text(self) -> Option<&'static str> {
         match self {
             Self::Ok => None,
-            Self::Fallback => Some("Seçtiğiniz mikrofon bağlı değil. Varsayılan mikrofon kullanılıyor."),
-            Self::NoDevice => Some("Bağlı mikrofon yok. Sesin kaydedilmeyecek."),
-            Self::Failed => Some("Mikrofon açılamadı. Başka bir program onu tek başına kullanıyor olabilir."),
-            Self::Blocked => {
-                Some("Windows mikrofona izin vermiyor. Ayarlar > Gizlilik > Mikrofon bölümünden masaüstü uygulamalarına izin ver.")
-            }
+            Self::Fallback => Some(tr(Text::MicFallback)),
+            Self::NoDevice => Some(tr(Text::MicNone)),
+            Self::Failed => Some(tr(Text::MicFailed)),
+            Self::Blocked => Some(tr(Text::MicBlocked)),
         }
     }
 }

@@ -3,6 +3,7 @@
 //! - Keyframe JPEG thumbnail extraction (replaces ffmpeg.exe + swscale + avfilter)
 //! - H.264+AAC compatibility export & SVT-AV1 compact optimizer (in-process)
 
+use anl_core::i18n::{tr, Text};
 use anl_core::{Error, Result};
 use anl_ffmpeg_sys as ff;
 use std::collections::HashMap;
@@ -112,7 +113,7 @@ pub fn extract_thumbnail_jpeg(video_path: &Path, dst_jpg: &Path, duration_secs: 
             }
         }
         if vidx < 0 {
-            return Err(Error::msg("no video stream"));
+            return Err(Error::msg(tr(Text::NoVideoInFile)));
         }
         let st = *(*fmt.0).streams.add(vidx as usize);
         let par = (*st).codecpar;
@@ -298,7 +299,7 @@ unsafe fn open_video_encoder(kind: TranscodeKind, w: i32, h: i32, fps: i32) -> R
         ],
         TranscodeKind::SvtAv1 => &[("libsvtav1", ff::AV_PIX_FMT_YUV420P as i32)],
     };
-    let mut last_err = String::from("uygun kodlayıcı bulunamadı");
+    let mut last_err = String::from(tr(Text::NoCopyEncoder));
     for &(name, pix_fmt) in candidates {
         let cn = CString::new(name).unwrap();
         let enc = ff::avcodec_find_encoder_by_name(cn.as_ptr());
@@ -634,7 +635,7 @@ pub fn transcode_mp4(src: &Path, dst: &Path, kind: TranscodeKind) -> Result<()> 
 
         let (Some(v_dec), Some(v_enc)) = (v_dec, v_enc) else {
             ff::avformat_free_context(ofmt);
-            return Err(Error::msg("video akışı bulunamadı"));
+            return Err(Error::msg(tr(Text::NoVideoInFile)));
         };
 
         let r = ff::avio_open(&mut (*ofmt).pb, cdst.as_ptr(), ff::AVIO_FLAG_WRITE as i32);
