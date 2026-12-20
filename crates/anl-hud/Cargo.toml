@@ -1,0 +1,9 @@
+[package]
+name = "anl-hud"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anl-core = { path = "../anl-core" }
+windows = { workspace = true }
+log = { workspace = true }

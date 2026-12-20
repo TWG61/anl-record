@@ -1,0 +1,8 @@
+[package]
+name = "anl-replay"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anl-core = { path = "../anl-core" }
+anl-mux = { path = "../anl-mux" }

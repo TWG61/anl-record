@@ -1,0 +1,14 @@
+[package]
+name = "anl-audio"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anl-core = { path = "../anl-core" }
+anl-encode = { path = "../anl-encode" }
+anl-capture = { path = "../anl-capture" }
+nnnoiseless = { workspace = true }
+serde = { workspace = true }
+windows = { workspace = true }
+windows-core = "0.62"
+log = { workspace = true }

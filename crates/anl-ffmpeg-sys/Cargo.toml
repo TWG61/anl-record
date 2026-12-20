@@ -1,0 +1,8 @@
+[package]
+name = "anl-ffmpeg-sys"
+version.workspace = true
+edition.workspace = true
+build = "build.rs"
+
+[build-dependencies]
+bindgen = "0.72"

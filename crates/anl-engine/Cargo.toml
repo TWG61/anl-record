@@ -1,0 +1,16 @@
+﻿[package]
+name = "anl-engine"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anl-core = { path = "../anl-core" }
+anl-gpu = { path = "../anl-gpu" }
+anl-capture = { path = "../anl-capture" }
+anl-encode = { path = "../anl-encode" }
+anl-audio = { path = "../anl-audio" }
+anl-mux = { path = "../anl-mux" }
+anl-replay = { path = "../anl-replay" }
+serde = { workspace = true }
+windows = { workspace = true }
+log = { workspace = true }

@@ -1,0 +1,24 @@
+{
+  "name": "anl-record-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.0",
+    "svelte": "^5.60.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5",
+    "vite": "^8.4.1"
+  }
+}

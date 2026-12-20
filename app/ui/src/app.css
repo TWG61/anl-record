@@ -1,0 +1,185 @@
+@import "tailwindcss";
+
+/* Tek vurgu rengi kayıt kırmızısıdır; yalnızca kayıtla ilgili şeylerde kullanılır. */
+@theme {
+  --color-base: #17171a;
+  --color-panel: #1e1e22;
+  --color-raised: #2a2a30;
+  --color-ink: #ededf0;
+  --color-mute: #9b9ba5;
+  --color-crimson: #e5484d;
+  --color-warn: #e0a23b;
+  --color-level: #6fb58a;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+:root {
+  --line: #313138;
+  --line-strong: #474750;
+  --hover: #25252a;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--color-base);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  user-select: none;
+  overflow: hidden;
+}
+#app {
+  height: 100%;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 1px;
+}
+
+/* Pencere arkadayken hiçbir animasyon çalışmaz. */
+:root[data-blurred="true"] *,
+:root[data-blurred="true"] *::before,
+:root[data-blurred="true"] *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border: 3px solid var(--color-base);
+  border-radius: 6px;
+}
+
+/* ───────── Ortak parçalar ───────── */
+.panel {
+  background: var(--color-panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.page-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.hint {
+  color: var(--color-mute);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--color-raised);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.btn.primary {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: #17171a;
+  font-weight: 600;
+}
+.btn.icon {
+  width: 30px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-mute);
+}
+.btn.icon:hover:not(:disabled) {
+  background: var(--color-raised);
+  color: var(--color-ink);
+}
+.btn.danger,
+.btn.icon.danger {
+  background: var(--color-crimson);
+  border-color: var(--color-crimson);
+  color: #fff;
+}
+
+.field {
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--color-raised);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+.field:hover:not(:disabled),
+.field:focus {
+  border-color: var(--line-strong);
+}
+.field:disabled {
+  opacity: 0.5;
+}
+
+input[type="range"] {
+  accent-color: var(--color-ink);
+  height: 4px;
+  cursor: pointer;
+}
+input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-ink);
+  cursor: pointer;
+}
+
+/* Ses seviyesi: yalnızca transform değişir, yerleşim hesabı tetiklenmez. */
+.level {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-raised);
+  overflow: hidden;
+}
+.level > i {
+  display: block;
+  height: 100%;
+  background: var(--color-level);
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 90ms linear;
+}
+.level > i.hot {
+  background: var(--color-warn);
+}

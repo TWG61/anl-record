@@ -1,0 +1,11 @@
+﻿[package]
+name = "anl-capture"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anl-core = { path = "../anl-core" }
+anl-gpu = { path = "../anl-gpu" }
+serde = { workspace = true }
+windows = { workspace = true }
+log = { workspace = true }

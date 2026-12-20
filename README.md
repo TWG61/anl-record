@@ -1,1 +1,52 @@
-# anl-record
+# AnL Record
+
+Windows 10/11 için hafif ekran ve oyun kaydedici. Rust, Tauri 2, Svelte 5 ve FFmpeg ile yazıldı.
+
+**[Son sürümü indir](https://github.com/TWG61/anl-record/releases/latest)** (`AnL-Record-Setup.exe`)
+
+Güncel sürüm numarası `Cargo.toml` ve `app\src-tauri\tauri.conf.json` dosyalarındadır (ikisi aynı olmalı).
+
+## Neler yapar
+
+- **Kayıt:** Tam ekran, tek pencere ya da seçilen bölge. Tam ekranda görüntü ekran kartında kalır ve orada sıkıştırılır (NVENC, AMF, QuickSync; hiçbiri yoksa işlemci). Pencere kaydı `PrintWindow` kullanır ve daha pahalıdır; oyunlar için tam ekran önerilir.
+- **Ses:** Bilgisayar sesi ve mikrofon birlikte kaydedilir. "Sesleri ayrı kanallara da kaydet" açıksa ilk kanal karışık, sonraki kanallar ayrı ayrıdır. Seçili ses aygıtı takılı değilse Windows varsayılanı kullanılır ve arayüzde uyarı görünür.
+- **Anında Tekrar:** Son 30 saniye, 1 dakika ya da 5 dakika bellekte hazır tutulur, kısayolla kaydedilir. Normal kayıtla aynı kodlayıcıyı paylaşır.
+- **Çökmeye dayanıklı dosya:** Önce MKV yazılır, kayıt bitince yeniden sıkıştırmadan MP4'e çevrilir.
+- **Kısayollar:** F9 kayıt, F10 duraklat, F8 Anında Tekrar'ı kaydet, Ctrl+Shift+M mikrofon. Ayarlar'dan değişir.
+
+## Derleme
+
+Rust (MSVC), Node.js ve şu dosyalar gerekir. Boyutları büyük olduğu için depoda yoklar:
+
+- `third_party\ffmpeg`: FFmpeg 8.1'in Windows x64, **shared** ve **LGPL** geliştirme paketi (`bin`, `include`, `lib`)
+- `tools\libclang\libclang.dll`
+- `tools\nsis`: NSIS 3.08 (yalnızca kurulum dosyası için)
+
+```powershell
+# Arayüz + uygulama + kurulum dosyası -> dist\AnL-Record-Setup.exe
+powershell -ExecutionPolicy Bypass -File .\scripts\build-setup.ps1
+```
+
+```powershell
+# Arayüzü tarayıcıda örnek verilerle açar (http://localhost:1420, "?uyari" ses uyarısını gösterir)
+npm --prefix app run dev
+```
+
+## Yayınlama
+
+Yeni sürüm `scripts\yayinla.ps1` ile hazırlanır ve GitHub'a elle yüklenir; kurulu uygulamalar oradan güncellenir. Adımlar: [docs/YAYINLAMA.md](docs/YAYINLAMA.md). Depo adresi ayarlanmadan derlenen sürüm kendini güncelleyemez. Arayüzde düğmeyi görmek için tarayıcı önizlemesini `?guncelle` ile açın.
+
+## Ölçüm
+
+```powershell
+# Ekranı 10 saniye kaydeder; kare, işlemci, bellek ve ekran kartı değerlerini yazar
+.\target\release\anl-bench.exe record --seconds 10 --fps 60 --no-mic
+```
+
+Windows'un işlemci sayacı bu kadar küçük yükleri 0 gösterebilir. Sürümleri karşılaştırırken işlemci döngüsü (`QueryProcessCycleTime`) ölçülmelidir.
+
+## Lisans
+
+AnL Record [GPL-3.0](LICENSE) ile lisanslıdır: kodu inceleyebilir, kullanabilir ve değiştirebilirsiniz. Değiştirilmiş bir sürümü dağıtırsanız onun kaynak kodunu da aynı lisansla açmanız gerekir.
+
+Kurulum dosyası [FFmpeg](https://ffmpeg.org) kitaplıklarını (LGPL-3.0, sürüm `n8.1.4-3-gdda796fddf`) ayrı DLL dosyaları olarak içerir. FFmpeg'in kaynak kodu: <https://github.com/FFmpeg/FFmpeg>.

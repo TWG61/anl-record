@@ -1,0 +1,9 @@
+﻿[package]
+name = "anl-mux"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anl-core = { path = "../anl-core" }
+anl-ffmpeg-sys = { path = "../anl-ffmpeg-sys" }
+log = { workspace = true }
