@@ -169,6 +169,7 @@ fn record(args: &[String]) -> Result<()> {
             "--replay-secs" => cfg.replay_secs = val.parse()?,
             "--profile" => {
                 cfg.profile = match val.as_str() {
+                    "light" => Profile::Light,
                     "compact" => Profile::UltraCompact,
                     "balanced" => Profile::Balanced,
                     "hq" => Profile::HighQuality,

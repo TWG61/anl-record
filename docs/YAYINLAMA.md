@@ -17,17 +17,17 @@ Uygulama açılınca (ve açık kaldıkça 3 saatte bir) GitHub deponuzdaki en s
 
 ## Her yeni sürümde
 
-1. Hazırlayın (sürüm numarası öncekinden büyük olmalı, dosyalardaki numarayı betik kendisi değiştirir):
+1. Notları önce İngilizce, sonra Türkçe olarak `dist\yayin\v0.5.2\notlar.md` dosyasına yazın. Sonra hazırlayın (sürüm numarası öncekinden büyük olmalı, dosyalardaki numarayı betik kendisi değiştirir):
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .\scripts\yayinla.ps1 -Surum 0.5.2 -Notlar "Neler değişti"
+   powershell -ExecutionPolicy Bypass -File .\scripts\yayinla.ps1 -Surum 0.5.2 -Notlar (Get-Content dist\yayin\v0.5.2\notlar.md -Raw -Encoding UTF8)
    ```
 
 2. Değişen kaynak kodu GitHub'a gönderin (`git commit`, `git push`).
 3. Sürümü iki dosyasıyla birlikte yayınlayın ([GitHub CLI](https://cli.github.com) gerekir):
 
    ```powershell
-   gh release create v0.5.2 "dist\yayin\v0.5.2\AnL-Record-Setup.exe" "dist\yayin\v0.5.2\latest.json" --repo TWG61/anl-record --title "AnL Record 0.5.2" --notes "Neler değişti"
+   gh release create v0.5.2 "dist\yayin\v0.5.2\AnL-Record-Setup.exe" "dist\yayin\v0.5.2\latest.json" --repo TWG61/anl-record --title "AnL Record 0.5.2" --notes-file "dist\yayin\v0.5.2\notlar.md"
    ```
 
 ### Tarayıcıdan yayınlamak isterseniz

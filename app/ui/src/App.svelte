@@ -12,6 +12,7 @@
     type FinishedDto,
     type PickedRegion,
     type Profile,
+    type ProfileId,
     type ProfileInfo,
     type RecordingEntry,
     type SystemInfo,
@@ -54,7 +55,7 @@
   let showWindowPicker = $state(false);
   let loadingWindows = $state(false);
   let region = $state<PickedRegion | null>(null);
-  let profileId = $state<"compact" | "balanced" | "hq">("balanced");
+  let profileId = $state<ProfileId>("balanced");
   let replaySecs = $state(60);
 
   let playingRecording = $state<RecordingEntry | null>(null);
@@ -84,11 +85,18 @@
     toastTimer = setTimeout(() => (toast = null), 4200);
   }
 
+  const profileNames: Record<ProfileId, string> = {
+    light: "Hafif (720p)",
+    compact: "Küçük dosya",
+    balanced: "Dengeli",
+    hq: "Yüksek kalite",
+  };
+
   function toProfileEnum(id: string): Profile {
-    return id === "compact" ? "ultracompact" : id === "hq" ? "highquality" : "balanced";
+    return id === "light" ? "light" : id === "compact" ? "ultracompact" : id === "hq" ? "highquality" : "balanced";
   }
-  function fromProfileEnum(p: Profile): "compact" | "balanced" | "hq" {
-    return p === "ultracompact" ? "compact" : p === "highquality" ? "hq" : "balanced";
+  function fromProfileEnum(p: Profile): ProfileId {
+    return p === "light" ? "light" : p === "ultracompact" ? "compact" : p === "highquality" ? "hq" : "balanced";
   }
 
   function currentCaptureMode(): CaptureMode {
@@ -111,14 +119,10 @@
     profiles.length
       ? profiles.map((p) => ({
           id: p.id,
-          label: p.id === "compact" ? "Küçük dosya" : p.id === "hq" ? "Yüksek kalite" : "Dengeli",
+          label: profileNames[p.id],
           sub: `dakikada yaklaşık ${p.est_mb_per_min} MB`,
         }))
-      : [
-          { id: "compact", label: "Küçük dosya" },
-          { id: "balanced", label: "Dengeli" },
-          { id: "hq", label: "Yüksek kalite" },
-        ],
+      : Object.entries(profileNames).map(([id, label]) => ({ id, label })),
   );
 
   const currentMaxrate = $derived(profiles.find((p) => p.id === profileId)?.maxrate_kbps ?? 6500);
@@ -557,6 +561,7 @@
               saveSettings(next);
             }}
           />
+          <p class="hint m-0">Bilgisayarınız zorlanıyorsa Hafif ile 30 FPS'i seçin. Ekran kartını en az bu ikisi yorar.</p>
         </section>
 
         <section class="flex flex-col gap-2">

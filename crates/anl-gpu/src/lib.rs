@@ -221,9 +221,16 @@ pub struct CursorSnapshot {
 /// Pure-GPU alpha-blended cursor renderer:
 /// - Caches the 64×64 cursor sprite in VRAM and ONLY re-uploads 16 KB when `HCURSOR` changes.
 /// - Renders the cursor directly onto the destination BGRA texture via a 4-vertex quad (~0.005 ms).
-/// - ZERO `IDXGISurface1::GetDC`, ZERO full-frame CPU readback, ZERO GPU pipeline stalls!
+/// - Remembers the 64×64 patch under the cursor, so moving it never needs a clean second
+///   copy of the whole desktop.
 pub struct GpuCursorOverlay {
     context: ID3D11DeviceContext,
+    target: ID3D11Texture2D,
+    target_w: i32,
+    target_h: i32,
+    under: ID3D11Texture2D,
+    /// Part of `target` currently covered by the cursor and saved in `under`.
+    saved: Option<D3D11_BOX>,
     vs: ID3D11VertexShader,
     ps: ID3D11PixelShader,
     sampler: ID3D11SamplerState,
@@ -312,8 +319,16 @@ impl GpuCursorOverlay {
                 .CreateRenderTargetView(target_bgra, None, Some(&mut rtv))
                 .map_err(|e| win_err("CreateRenderTargetView(target)", e))?;
 
+            let mut tdesc = D3D11_TEXTURE2D_DESC::default();
+            target_bgra.GetDesc(&mut tdesc);
+
             Ok(Self {
                 context: gpu.context.clone(),
+                target: target_bgra.clone(),
+                target_w: tdesc.Width as i32,
+                target_h: tdesc.Height as i32,
+                under: gpu.create_bgra_texture(CURSOR_SZ, CURSOR_SZ)?,
+                saved: None,
                 vs: vs.unwrap(),
                 ps: ps.unwrap(),
                 sampler: sampler.unwrap(),
@@ -351,6 +366,19 @@ impl GpuCursorOverlay {
         }
     }
 
+    /// The whole target was just overwritten: the saved patch no longer belongs to it.
+    pub fn forget(&mut self) {
+        self.saved = None;
+    }
+
+    /// Put back what was under the cursor.
+    pub fn erase(&mut self) {
+        if let Some(b) = self.saved.take() {
+            let src = D3D11_BOX { left: 0, top: 0, front: 0, right: b.right - b.left, bottom: b.bottom - b.top, back: 1 };
+            unsafe { self.context.CopySubresourceRegion(&self.target, 0, b.left, b.top, 0, &self.under, 0, Some(&src)) };
+        }
+    }
+
     /// Render the cached GPU cursor sprite onto `self.rtv` at `snap`.
     pub fn draw(&mut self, snap: CursorSnapshot) {
         if !snap.visible || snap.hcursor == 0 {
@@ -360,11 +388,19 @@ impl GpuCursorOverlay {
             self.upload_cursor_shape(HCURSOR(snap.hcursor as *mut _));
             self.cached_hcursor = snap.hcursor;
         }
-        let left = (snap.x - self.hot_x) as f32;
-        let top = (snap.y - self.hot_y) as f32;
+        let (left, top) = (snap.x - self.hot_x, snap.y - self.hot_y);
+        let size = CURSOR_SZ as i32;
+        let (l, t) = (left.clamp(0, self.target_w), top.clamp(0, self.target_h));
+        let (r, b) = ((left + size).clamp(0, self.target_w), (top + size).clamp(0, self.target_h));
+        if r <= l || b <= t {
+            return;
+        }
+        let patch = D3D11_BOX { left: l as u32, top: t as u32, front: 0, right: r as u32, bottom: b as u32, back: 1 };
+        unsafe { self.context.CopySubresourceRegion(&self.under, 0, 0, 0, 0, &self.target, 0, Some(&patch)) };
+        self.saved = Some(patch);
         let vp = D3D11_VIEWPORT {
-            TopLeftX: left,
-            TopLeftY: top,
+            TopLeftX: left as f32,
+            TopLeftY: top as f32,
             Width: CURSOR_SZ as f32,
             Height: CURSOR_SZ as f32,
             MinDepth: 0.0,
@@ -511,19 +547,14 @@ fn fit_rect(src_w: u32, src_h: u32, out_w: u32, out_h: u32) -> RECT {
 }
 
 /// BGRA → NV12 (BT.709, limited range) + optional zero-copy crop/scale on the
-/// GPU's fixed-function video hardware (`ID3D11VideoProcessor`), plus static-frame
-/// NV12 GPU cache so unchanged frames skip `VideoProcessorBlt` completely!
+/// GPU's fixed-function video hardware (`ID3D11VideoProcessor`).
 pub struct Nv12Converter {
-    context: ID3D11DeviceContext,
     video_ctx: ID3D11VideoContext,
     video_dev: ID3D11VideoDevice,
     enumerator: ID3D11VideoProcessorEnumerator,
     processor: ID3D11VideoProcessor,
     in_view: Option<(usize, ID3D11VideoProcessorInputView)>,
     out_views: HashMap<(usize, u32), ID3D11VideoProcessorOutputView>,
-    /// Single GPU-resident NV12 copy of the last converted frame for zero-shader static reuse.
-    cached_nv12: Option<ID3D11Texture2D>,
-    cached_valid: bool,
 }
 
 impl Nv12Converter {
@@ -579,31 +610,13 @@ impl Nv12Converter {
             video_ctx.VideoProcessorSetStreamDestRect(&processor, 0, true, Some(&dst));
             video_ctx.VideoProcessorSetOutputTargetRect(&processor, true, Some(&full));
 
-            let nv12_desc = D3D11_TEXTURE2D_DESC {
-                Width: out_w,
-                Height: out_h,
-                MipLevels: 1,
-                ArraySize: 1,
-                Format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_NV12,
-                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-                Usage: D3D11_USAGE_DEFAULT,
-                BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
-                CPUAccessFlags: 0,
-                MiscFlags: 0,
-            };
-            let mut cached_nv12: Option<ID3D11Texture2D> = None;
-            let _ = gpu.device.CreateTexture2D(&nv12_desc, None, Some(&mut cached_nv12));
-
             Ok(Self {
-                context: gpu.context.clone(),
                 video_ctx,
                 video_dev,
                 enumerator,
                 processor,
                 in_view: None,
                 out_views: HashMap::new(),
-                cached_nv12,
-                cached_valid: false,
             })
         }
     }
@@ -659,18 +672,8 @@ impl Nv12Converter {
         }
     }
 
-    /// Convert `src` (BGRA) into `dst` (NV12). When `src_changed == false` and a
-    /// previous NV12 frame is cached in VRAM, copies directly via GPU DMA without
-    /// running `VideoProcessorBlt` shaders (near-0% GPU 3D load on static frames!).
-    pub fn convert(&mut self, src: &ID3D11Texture2D, dst: &ID3D11Texture2D, dst_slice: u32, src_changed: bool) -> Result<()> {
-        if !src_changed && self.cached_valid {
-            if let Some(ref cached) = self.cached_nv12 {
-                unsafe {
-                    self.context.CopySubresourceRegion(dst, dst_slice, 0, 0, 0, cached, 0, None);
-                }
-                return Ok(());
-            }
-        }
+    /// Convert `src` (BGRA) into `dst` (NV12).
+    pub fn convert(&mut self, src: &ID3D11Texture2D, dst: &ID3D11Texture2D, dst_slice: u32) -> Result<()> {
         let in_view = self.input_view(src)?;
         let out_view = self.output_view(dst, dst_slice)?;
         unsafe {
@@ -684,17 +687,7 @@ impl Nv12Converter {
             for s in streams {
                 ManuallyDrop::into_inner(s.pInputSurface);
             }
-            r.map_err(|e| win_err("VideoProcessorBlt", e))?;
-            if let Some(ref cached) = self.cached_nv12 {
-                if !src_changed {
-                    self.context.CopySubresourceRegion(cached, 0, 0, 0, 0, dst, dst_slice, None);
-                    self.cached_valid = true;
-                } else {
-                    // During rapid 120 FPS motion, skip extra cache copy; mark invalid so next static tick populates it once.
-                    self.cached_valid = false;
-                }
-            }
-            Ok(())
+            r.map_err(|e| win_err("VideoProcessorBlt", e))
         }
     }
 }

@@ -7,6 +7,10 @@ try {
 } finally {
     Pop-Location
 }
+# Derleyici, kaynak dosyaların tam yolunu programa yazar; kullanıcı klasörünün adı görünmesin
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$env:USERPROFILE\.cargo" }
+$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$cargoHome=cargo", "--remap-path-prefix=$root=anl-record" -join [char]0x1f
+
 Push-Location $root
 try {
     cargo build --release -p anl-record --features custom-protocol

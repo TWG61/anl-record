@@ -5,7 +5,8 @@ import { listen as tauriListen, type UnlistenFn } from "@tauri-apps/api/event";
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 export type Codec = "av1" | "hevc" | "h264";
-export type Profile = "ultracompact" | "balanced" | "highquality";
+export type ProfileId = "light" | "compact" | "balanced" | "hq";
+export type Profile = "light" | "ultracompact" | "balanced" | "highquality";
 export type HudPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
 export type CaptureMode =
@@ -50,7 +51,7 @@ export interface SystemInfo {
   hotkey_warnings: string[];
 }
 export interface ProfileInfo {
-  id: "compact" | "balanced" | "hq";
+  id: ProfileId;
   label: string;
   cq: number;
   maxrate_kbps: number;
@@ -298,9 +299,10 @@ async function mockInvoke(cmd: string, args?: any): Promise<any> {
       };
     case "get_profiles":
       return [
-        { id: "compact", label: "Ultra-Kompakt", cq: args?.codec === "h264" ? 28 : 32, maxrate_kbps: 3000, est_mb_per_min: 9 },
-        { id: "balanced", label: "Dengeli", cq: args?.codec === "h264" ? 24 : 28, maxrate_kbps: 6000, est_mb_per_min: 17 },
-        { id: "hq", label: "Yüksek Kalite", cq: args?.codec === "h264" ? 20 : 24, maxrate_kbps: 14000, est_mb_per_min: 40 },
+        { id: "light", label: "Hafif", cq: args?.codec === "h264" ? 25 : 29, maxrate_kbps: 3810, est_mb_per_min: 11 },
+        { id: "compact", label: "Ultra-Kompakt", cq: args?.codec === "h264" ? 28 : 32, maxrate_kbps: 3600, est_mb_per_min: 10 },
+        { id: "balanced", label: "Dengeli", cq: args?.codec === "h264" ? 24 : 28, maxrate_kbps: 8000, est_mb_per_min: 23 },
+        { id: "hq", label: "Yüksek Kalite", cq: args?.codec === "h264" ? 20 : 24, maxrate_kbps: 16000, est_mb_per_min: 46 },
       ];
     case "list_windows":
       return [

@@ -1,35 +1,19 @@
-============================================================
-  AnL Record — Kurulum ve Güncelleme Rehberi
-============================================================
+﻿AnL Record
 
-1. KURULUM VE GÜNCELLEME
-   • "AnL-Record-Setup.exe" dosyasına çift tıklayın (yönetici / UAC izni gerekmez).
-   • İlk kurulumda: "%LOCALAPPDATA%\AnL Record" klasörüne temiz kurulum yapar,
-     Başlat Menüsü ve Masaüstü kısayollarını oluşturur.
-   • Yeni sürüm yayınlanınca uygulamanın sağ üstünde "Yeni sürüme güncelle"
-     düğmesi çıkar. Basmanız yeterlidir.
-   • Kurulum dosyasını elle de çalıştırabilirsiniz: Mevcut kurulumu algılar, açıksa
-     uygulamayı nazikçe kapatır ve YALNIZCA uygulama dosyalarını yerinde
-     günceller. Windows "Yüklü Uygulamalar" listesinde çift kayıt oluşturmaz.
-   • Tüm ayarlarınız (%APPDATA%\AnL Record\settings.toml) ve video kayıtlarınız
-     güncelleme veya yeniden kurulum sırasında %100 korunur.
-   • FFmpeg / HEVC / Opus motoru kurulumun içine gömülüdür; eksik WebView2
-     varsa kurulum otomatik indirip yükler.
+ENGLISH
+- Run AnL-Record-Setup.exe. No administrator permission is needed.
+- If the app is already installed, it is updated in place. Your settings and recordings are kept.
+- When a new version is out, an update button appears at the top right of the app.
+- Works on 64-bit Windows 10 and 11 with NVIDIA, AMD or Intel graphics. Without a suitable
+  graphics card the processor is used.
+- Slow PC? Choose "Hafif (720p)" and 30 FPS on the recording page.
+- Shortcuts: F9 record, F10 pause, F8 save instant replay, Ctrl+Shift+M microphone.
 
-2. DISCORD EKRAN PAYLAŞIMI GÖRÜNÜRLÜĞÜ
-   • Varsayılan olarak AnL Record, Discord ekran paylaşımında normal şekilde
-     GÖRÜNÜR (WDA_NONE).
-   • İsterseniz Ayarlar -> "AnL Record penceresini kayıtta gizle" seçeneğiyle
-     yalnızca aktif kayıt sırasında yakalamadan gizleyebilirsiniz.
-
-3. HER BİLGİSAYARLA UYUMLULUK (Windows 10 / 11 64-bit)
-   • NVIDIA (NVENC), AMD (AMF), Intel (QuickSync) ve eski GPU/sanal makineler
-     için evrensel OpenH264 CPU yedeği otomatik seçilir.
-   • 120 FPS kayıtlar için düşük gecikmeli hızlı donanım profili aktiftir.
-
-4. VARSAYILAN KISAYOLLAR (Ayarlar'dan değiştirilebilir)
-   • F9           : Kayıt Başlat / Durdur
-   • F10          : Duraklat / Devam Et
-   • F8           : Anında Klip Kaydet (önce Anında Tekrar sayfasından açılmalı)
-   • Ctrl+Shift+M : Mikrofonu Sustur / Aç
-============================================================
+TÜRKÇE
+- AnL-Record-Setup.exe dosyasını çalıştırın. Yönetici izni gerekmez.
+- Uygulama zaten kuruluysa yerinde güncellenir. Ayarlarınız ve kayıtlarınız korunur.
+- Yeni sürüm çıkınca uygulamanın sağ üstünde güncelleme düğmesi görünür.
+- 64-bit Windows 10 ve 11'de NVIDIA, AMD ve Intel ekran kartlarıyla çalışır. Uygun ekran kartı
+  yoksa işlemci kullanılır.
+- Bilgisayarınız yavaş mı? Kayıt sayfasında "Hafif (720p)" ve 30 FPS'i seçin.
+- Kısayollar: F9 kayıt, F10 duraklat, F8 Anında Tekrar'ı kaydet, Ctrl+Shift+M mikrofon.

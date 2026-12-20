@@ -220,7 +220,7 @@ impl VideoEncoder {
             (*fc).sw_format = ff::AV_PIX_FMT_NV12 as _;
             (*fc).width = width as i32;
             (*fc).height = height as i32;
-            (*fc).initial_pool_size = 0; // dynamic individual textures (compatible with B-frames + lookahead)
+            (*fc).initial_pool_size = 0; // textures are allocated as needed
             let fhw = (*fc).hwctx as *mut ff::AVD3D11VAFramesContext;
             (*fhw).BindFlags = BIND_RENDER_TARGET | BIND_SHADER_RESOURCE;
             let r = ff::av_hwframe_ctx_init(hw_frames);
@@ -230,19 +230,12 @@ impl VideoEncoder {
                 return Err(ffe("av_hwframe_ctx_init", r));
             }
 
-            // Try with full compression (B-frames + lookahead); fall back to 0 B-frames if driver rejects it.
-            let ctx = match Self::open_ctx(codec, hw_frames, choice, width, height, fps, rc, force_short_gop, true) {
+            let ctx = match Self::open_ctx(codec, hw_frames, choice, width, height, fps, rc, force_short_gop) {
                 Ok(c) => c,
-                Err(first_err) => {
-                    log::warn!("encoder {} failed with B-frames ({first_err}); retrying without B-frames", choice.name);
-                    match Self::open_ctx(codec, hw_frames, choice, width, height, fps, rc, force_short_gop, false) {
-                        Ok(c) => c,
-                        Err(e) => {
-                            ff::av_buffer_unref(&mut hw_frames);
-                            ff::av_buffer_unref(&mut hw_device);
-                            return Err(e);
-                        }
-                    }
+                Err(e) => {
+                    ff::av_buffer_unref(&mut hw_frames);
+                    ff::av_buffer_unref(&mut hw_device);
+                    return Err(e);
                 }
             };
 
@@ -260,14 +253,13 @@ impl VideoEncoder {
                 time_base: (1, VIDEO_TIME_BASE),
             };
             log::info!(
-                "encoder {} opened: {}x{}@{} cq={} maxrate={}kbps bf={} gop={}",
+                "encoder {} opened: {}x{}@{} cq={} maxrate={}kbps gop={}",
                 choice.name,
                 width,
                 height,
                 fps,
                 rc.cq,
                 rc.maxrate_kbps,
-                (*ctx).max_b_frames,
                 (*ctx).gop_size
             );
             let (sw_staging, sw_frame) = if choice.backend == Backend::Software {
@@ -330,7 +322,6 @@ impl VideoEncoder {
         fps: u32,
         rc: RateControl,
         force_short_gop: bool,
-        allow_bframes: bool,
     ) -> Result<*mut ff::AVCodecContext> {
         let mut ctx = ff::avcodec_alloc_context3(codec);
         let gop_secs = if force_short_gop { rc.gop_secs.min(2) } else { rc.gop_secs };
@@ -352,7 +343,7 @@ impl VideoEncoder {
         (*ctx).color_trc = ff::AVCOL_TRC_BT709 as _;
         (*ctx).flags |= ff::AV_CODEC_FLAG_GLOBAL_HEADER as i32;
 
-        Self::configure(ctx, choice, fps, rc, allow_bframes);
+        Self::configure(ctx, choice, fps, rc);
 
         let r = ff::avcodec_open2(ctx, codec, ptr::null_mut());
         if r < 0 {
@@ -367,16 +358,14 @@ impl VideoEncoder {
         choice: EncoderChoice,
         fps: u32,
         rc: RateControl,
-        allow_bframes: bool,
     ) {
         let p = (*ctx).priv_data;
         let maxrate = rc.maxrate_kbps as i64 * 1000;
         let high_fps = fps > 60;
         match choice.backend {
             Backend::Nvenc => {
-                // Dedicated NVENC ASIC encoding with zero CUDA 3D/lookahead/AQ stalls.
-                // Above 60 FPS (e.g. 120 FPS): switch to fast p1-p3 + tune=ll + 0 B-frames so
-                // NVENC easily keeps up at 120 FPS without hammering GPU 3D or stuttering.
+                // Only the dedicated encoder chip works here. B-frames, lookahead and AQ would run on
+                // the same 3D/compute units the game needs; p4 and up double the chip's load.
                 let preset = if high_fps {
                     match rc.quality_tier {
                         0 | 1 => "p1",
@@ -384,9 +373,9 @@ impl VideoEncoder {
                     }
                 } else {
                     match rc.quality_tier {
-                        0 => "p3",
-                        1 => "p4",
-                        _ => "p5",
+                        0 => "p1",
+                        1 => "p2",
+                        _ => "p3",
                     }
                 };
                 set_opt(p, "preset", preset);
@@ -399,13 +388,6 @@ impl VideoEncoder {
                 set_opt(p, "multipass", "disabled");
                 if high_fps {
                     set_opt(p, "zerolatency", "1");
-                    (*ctx).max_b_frames = 0;
-                } else if allow_bframes && rc.b_frames > 0 {
-                    (*ctx).max_b_frames = rc.b_frames as i32;
-                    set_opt(p, "b_ref_mode", if rc.b_frames >= 3 { "middle" } else { "disabled" });
-                }
-                if !high_fps && rc.lookahead > 0 {
-                    set_opt(p, "rc-lookahead", &rc.lookahead.to_string());
                 }
                 (*ctx).bit_rate = 0;
                 (*ctx).rc_max_rate = maxrate;
@@ -435,23 +417,13 @@ impl VideoEncoder {
                 set_opt(
                     p,
                     "preset",
-                    if high_fps {
-                        "veryfast"
-                    } else if rc.quality_tier >= 2 {
-                        "slow"
-                    } else {
-                        "fast"
-                    },
+                    if high_fps || rc.quality_tier < 2 { "veryfast" } else { "fast" },
                 );
                 set_opt(p, "global_quality", &rc.cq.to_string());
-                if !high_fps && allow_bframes && rc.b_frames > 0 {
-                    (*ctx).max_b_frames = rc.b_frames.min(2) as i32;
-                }
             }
             Backend::Software => {
                 (*ctx).bit_rate = (maxrate * 6 / 10).max(1_500_000);
                 (*ctx).rc_max_rate = maxrate;
-                (*ctx).max_b_frames = 0;
             }
         }
     }

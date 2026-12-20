@@ -1,52 +1,50 @@
 # AnL Record
 
-Windows 10/11 için hafif ekran ve oyun kaydedici. Rust, Tauri 2, Svelte 5 ve FFmpeg ile yazıldı.
+**English** | [Türkçe](README.tr.md)
 
-**[Son sürümü indir](https://github.com/TWG61/anl-record/releases/latest)** (`AnL-Record-Setup.exe`)
+A light screen and game recorder for Windows 10/11, written in Rust, Tauri 2, Svelte 5 and FFmpeg.
 
-Güncel sürüm numarası `Cargo.toml` ve `app\src-tauri\tauri.conf.json` dosyalarındadır (ikisi aynı olmalı).
+**[Download the latest version](https://github.com/TWG61/anl-record/releases/latest)** (`AnL-Record-Setup.exe`)
 
-## Neler yapar
+## What it does
 
-- **Kayıt:** Tam ekran, tek pencere ya da seçilen bölge. Tam ekranda görüntü ekran kartında kalır ve orada sıkıştırılır (NVENC, AMF, QuickSync; hiçbiri yoksa işlemci). Pencere kaydı `PrintWindow` kullanır ve daha pahalıdır; oyunlar için tam ekran önerilir.
-- **Ses:** Bilgisayar sesi ve mikrofon birlikte kaydedilir. "Sesleri ayrı kanallara da kaydet" açıksa ilk kanal karışık, sonraki kanallar ayrı ayrıdır. Seçili ses aygıtı takılı değilse Windows varsayılanı kullanılır ve arayüzde uyarı görünür.
-- **Anında Tekrar:** Son 30 saniye, 1 dakika ya da 5 dakika bellekte hazır tutulur, kısayolla kaydedilir. Normal kayıtla aynı kodlayıcıyı paylaşır.
-- **Çökmeye dayanıklı dosya:** Önce MKV yazılır, kayıt bitince yeniden sıkıştırmadan MP4'e çevrilir.
-- **Kısayollar:** F9 kayıt, F10 duraklat, F8 Anında Tekrar'ı kaydet, Ctrl+Shift+M mikrofon. Ayarlar'dan değişir.
+- **Recording:** Full screen, a single window or a region you select. In full screen the picture stays on the graphics card and is compressed there (NVENC, AMF or QuickSync; the processor if none is available). Window recording uses `PrintWindow` and costs more, so use full screen for games.
+- **Sound:** Computer sound and microphone are recorded together, and optionally on separate tracks for editing. If the chosen device is unplugged, the Windows default is used and the app shows a warning.
+- **Weak PCs:** The "Hafif" (Light) setting scales the picture down to 720p. Together with 30 FPS it puts the least load on the graphics card.
+- **Instant replay:** Keeps the last 30 seconds, 1 minute or 5 minutes in memory and saves them with a shortcut. It shares the encoder with normal recording.
+- **Crash-safe files:** Recordings are written as MKV first and converted to MP4 at the end without compressing again.
+- **Updates:** When a new version is out, an update button appears at the top right.
+- **Shortcuts:** F9 record, F10 pause, F8 save instant replay, Ctrl+Shift+M microphone. They can be changed in the settings.
 
-## Derleme
+The app itself is in Turkish only for now. The installer is available in English, Turkish, Spanish and Chinese.
 
-Rust (MSVC), Node.js ve şu dosyalar gerekir. Boyutları büyük olduğu için depoda yoklar:
+## Building
 
-- `third_party\ffmpeg`: FFmpeg 8.1'in Windows x64, **shared** ve **LGPL** geliştirme paketi (`bin`, `include`, `lib`)
+You need Rust (MSVC), Node.js and the files below. They are too large for this repository:
+
+- `third_party\ffmpeg`: the Windows x64 **shared**, **LGPL** development package of FFmpeg 8.1 (`bin`, `include`, `lib`)
 - `tools\libclang\libclang.dll`
-- `tools\nsis`: NSIS 3.08 (yalnızca kurulum dosyası için)
+- `tools\nsis`: NSIS 3.08 (only for the installer)
 
 ```powershell
-# Arayüz + uygulama + kurulum dosyası -> dist\AnL-Record-Setup.exe
+# UI + app + installer -> dist\AnL-Record-Setup.exe
 powershell -ExecutionPolicy Bypass -File .\scripts\build-setup.ps1
 ```
 
 ```powershell
-# Arayüzü tarayıcıda örnek verilerle açar (http://localhost:1420, "?uyari" ses uyarısını gösterir)
+# Opens the UI in a browser with sample data (http://localhost:1420)
 npm --prefix app run dev
 ```
 
-## Yayınlama
-
-Yeni sürüm `scripts\yayinla.ps1` ile hazırlanır ve GitHub'a elle yüklenir; kurulu uygulamalar oradan güncellenir. Adımlar: [docs/YAYINLAMA.md](docs/YAYINLAMA.md). Depo adresi ayarlanmadan derlenen sürüm kendini güncelleyemez. Arayüzde düğmeyi görmek için tarayıcı önizlemesini `?guncelle` ile açın.
-
-## Ölçüm
+## Measuring
 
 ```powershell
-# Ekranı 10 saniye kaydeder; kare, işlemci, bellek ve ekran kartı değerlerini yazar
+# Records the screen for 10 seconds and prints frame, processor, memory and graphics card figures
 .\target\release\anl-bench.exe record --seconds 10 --fps 60 --no-mic
 ```
 
-Windows'un işlemci sayacı bu kadar küçük yükleri 0 gösterebilir. Sürümleri karşılaştırırken işlemci döngüsü (`QueryProcessCycleTime`) ölçülmelidir.
+## License
 
-## Lisans
+AnL Record is licensed under [GPL-3.0](LICENSE): you may read, use and change the code. If you distribute a changed version, you must publish its source code under the same license.
 
-AnL Record [GPL-3.0](LICENSE) ile lisanslıdır: kodu inceleyebilir, kullanabilir ve değiştirebilirsiniz. Değiştirilmiş bir sürümü dağıtırsanız onun kaynak kodunu da aynı lisansla açmanız gerekir.
-
-Kurulum dosyası [FFmpeg](https://ffmpeg.org) kitaplıklarını (LGPL-3.0, sürüm `n8.1.4-3-gdda796fddf`) ayrı DLL dosyaları olarak içerir. FFmpeg'in kaynak kodu: <https://github.com/FFmpeg/FFmpeg>.
+The installer contains the [FFmpeg](https://ffmpeg.org) libraries (LGPL-3.0, version `n8.1.4-3-gdda796fddf`) as separate DLL files. FFmpeg source code: <https://github.com/FFmpeg/FFmpeg>.

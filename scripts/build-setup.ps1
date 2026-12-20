@@ -12,6 +12,10 @@ $env:LIBCLANG_PATH = "$root\tools\libclang"
 $env:FFMPEG_DIR    = "$root\third_party\ffmpeg"
 $env:PATH          = "$env:FFMPEG_DIR\bin;$env:PATH"
 
+# Derleyici, kaynak dosyaların tam yolunu programa yazar; kullanıcı klasörünün adı görünmesin
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$env:USERPROFILE\.cargo" }
+$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$cargoHome=cargo", "--remap-path-prefix=$root=anl-record" -join [char]0x1f
+
 Write-Host "[1/4] Svelte arayüzü derleniyor..." -ForegroundColor Yellow
 Push-Location ".\app\ui"
 & npm.cmd run build

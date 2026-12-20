@@ -10,7 +10,7 @@ use anl_core::{
     AudioStreamParams, CaptureMode, EncodedPacket, EngineState, Error, MediaClock, RecordConfig, RecordStats, Result,
     StreamKind, StreamParams,
 };
-use anl_encode::{probe_backend, select_encoder, EncoderChoice, VideoEncoder, VIDEO_TIME_BASE};
+use anl_encode::{probe_backend, select_encoder, EncoderChoice, HwFrame, VideoEncoder, VIDEO_TIME_BASE};
 use anl_gpu::{borrow_texture, enumerate_outputs, CropRect, GpuContext, Nv12Converter};
 use anl_mux::{mux_packets_to_mp4, remux_to_mp4, MkvWriter};
 use anl_replay::SharedReplayBuffer;
@@ -640,10 +640,11 @@ fn capture_thread(
         };
 
         let (src_w, src_h) = cap.size();
-        let (out_w, out_h) = match crop_opt {
-            Some(c) => (((c.right - c.left).max(64) as u32) & !1, ((c.bottom - c.top).max(64) as u32) & !1),
-            None => ((src_w & !1).max(64), (src_h & !1).max(64)),
+        let (pic_w, pic_h) = match crop_opt {
+            Some(c) => ((c.right - c.left).max(64) as u32, (c.bottom - c.top).max(64) as u32),
+            None => (src_w, src_h),
         };
+        let (out_w, out_h) = cfg.profile.output_size(pic_w, pic_h);
 
         let choice = select_encoder(encoders_for_vendor(gpu.vendor_id), gpu.vendor_id, cfg.codec)?;
         let rc = cfg.profile.rate_control(choice.codec, out_w, out_h, cfg.fps);
@@ -754,6 +755,8 @@ fn capture_thread(
     let mut src_size = cap.size();
     let mut frame_idx: i64 = 0;
     let mut last_reacquire = Instant::now();
+    // The last converted picture; sent again as is while nothing on screen changes.
+    let mut picture: Option<HwFrame> = None;
 
     // Wait briefly for the first image so frame 0 isn't blank.
     let first = Instant::now();
@@ -815,7 +818,10 @@ fn capture_thread(
             let (w, h) = src_size;
             let still_inside = crop.filter(|c| c.right <= w as i32 && c.bottom <= h as i32);
             match Nv12Converter::new(&gpu, w, h, encoder.width, encoder.height, cfg.fps, still_inside) {
-                Ok(c) => conv = c,
+                Ok(c) => {
+                    conv = c;
+                    picture = None;
+                }
                 Err(e) => {
                     fail(format!("Yeni çözünürlüğe geçilemedi: {e}"));
                     break;
@@ -823,27 +829,31 @@ fn capture_thread(
             }
         }
 
-        let hw_frame = match encoder.alloc_frame() {
-            Ok(f) => f,
-            Err(e) => {
-                fail(format!("Ekran kartı belleği ayrılamadı: {e}"));
+        let (src_tex, frame_changed) = cap.prepare_frame();
+        if frame_changed || picture.is_none() {
+            let frame = match encoder.alloc_frame() {
+                Ok(f) => f,
+                Err(e) => {
+                    fail(format!("Ekran kartı belleği ayrılamadı: {e}"));
+                    break;
+                }
+            };
+            let ptr = frame.texture_ptr();
+            let Some(dst_tex) = (unsafe { borrow_texture(&ptr) }) else {
+                fail("Kodlayıcı yüzeyi alınamadı".into());
+                break;
+            };
+            if let Err(e) = conv.convert(src_tex, dst_tex, frame.slice()) {
+                fail(format!("Görüntü dönüştürülemedi: {e}"));
                 break;
             }
-        };
-        let ptr = hw_frame.texture_ptr();
-        let Some(dst_tex) = (unsafe { borrow_texture(&ptr) }) else {
-            fail("Kodlayıcı yüzeyi alınamadı".into());
-            break;
-        };
-        let (src_tex, frame_changed) = cap.prepare_frame();
-        if let Err(e) = conv.convert(src_tex, dst_tex, hw_frame.slice(), frame_changed) {
-            fail(format!("Görüntü dönüştürülemedi: {e}"));
-            break;
+            picture = Some(frame);
         }
+        let Some(hw_frame) = picture.as_ref() else { break };
         // No per-frame Flush(): encoder and converter share one device, so the GPU queue keeps order.
         let idr = force_idr.swap(false, Ordering::AcqRel);
         let pts_90k = frame_idx * ticks_per_frame;
-        if let Err(e) = encoder.encode(&hw_frame, pts_90k, idr, &mut |pkt| {
+        if let Err(e) = encoder.encode(hw_frame, pts_90k, idr, &mut |pkt| {
             let _ = pkt_tx.send(pkt);
         }) {
             fail(format!("Video kodlanamadı: {e}"));

@@ -120,6 +120,8 @@ impl Backend {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Profile {
+    /// For weak PCs: smaller picture, fastest encoder settings.
+    Light,
     #[serde(alias = "compact")]
     UltraCompact,
     Balanced,
@@ -130,6 +132,7 @@ pub enum Profile {
 impl Profile {
     pub fn id(self) -> &'static str {
         match self {
+            Profile::Light => "light",
             Profile::UltraCompact => "compact",
             Profile::Balanced => "balanced",
             Profile::HighQuality => "hq",
@@ -137,6 +140,7 @@ impl Profile {
     }
     pub fn label(self) -> &'static str {
         match self {
+            Profile::Light => "Light",
             Profile::UltraCompact => "Ultra-Compact",
             Profile::Balanced => "Balanced",
             Profile::HighQuality => "High Quality",
@@ -160,53 +164,52 @@ pub struct RateControl {
     pub cq: u32,
     /// Peak bitrate ceiling in kbit/s so intense motion cannot bloat files.
     pub maxrate_kbps: u32,
-    /// 0 (fastest) .. 2 (best compression); mapped to preset/multipass per backend.
+    /// 0 (fastest) .. 2 (best compression); mapped to a preset per backend.
     pub quality_tier: u32,
-    /// Number of B-frames (used on backends that support them, e.g. NVENC).
-    pub b_frames: u32,
-    /// Rate-control lookahead depth in frames (NVENC).
-    pub lookahead: u32,
     /// Keyframe interval in seconds (kept at 2s when Instant Replay is active).
     pub gop_secs: u32,
-    /// Multipass mode: 0 = off, 1 = quarter-res, 2 = full-res.
-    pub multipass: u32,
 }
-
 impl Profile {
-    /// Tuned scene-adaptive parameters prioritizing tiny files AND ultra-low GPU/VRAM overhead.
-    ///
-    /// At <=60 FPS on NVENC HEVC (single-pass p3/p4/p5, bf=2, no CUDA lookahead/AQ):
-    /// - Ultra-Compact: CQ 32, max 3 Mbps
-    /// - Balanced:      CQ 28, max 6 Mbps
-    /// - High Quality:  CQ 24, max 14 Mbps
-    ///
-    /// At >60 FPS (e.g. 120 FPS): automatically switches to low-latency zero-B-frame mode
-    /// (NVENC p1/p2/p3 + tune=ll, AMF speed, bf=0) so GPU 3D load stays minimal and frame pacing stays locked.
+    /// Tallest picture this profile records; larger screens are scaled down on the GPU.
+    pub fn max_height(self) -> Option<u32> {
+        (self == Profile::Light).then_some(720)
+    }
+
+    /// Size to record a `width`×`height` source at (even numbers, same shape).
+    pub fn output_size(self, width: u32, height: u32) -> (u32, u32) {
+        let even = |v: u32| (v & !1).max(64);
+        match self.max_height() {
+            Some(max) if height > max => (even((width as u64 * max as u64 / height as u64) as u32), max),
+            _ => (even(width), even(height)),
+        }
+    }
+
+    /// Quality target and bitrate ceiling. B-frames are never used: on NVIDIA they alone
+    /// raised the 3D load from under 2 % to 10-80 %.
     pub fn rate_control(self, codec: Codec, width: u32, height: u32, fps: u32) -> RateControl {
-        let high_fps = fps > 60;
-        let (mut cq, base_kbps, tier, bf, lookahead, gop_secs, multipass): (u32, f64, u32, u32, u32, u32, u32) =
-            if high_fps {
-                match self {
-                    Profile::UltraCompact => (33, 3_200.0, 0, 0, 0, 2, 0),
-                    Profile::Balanced => (29, 6_500.0, 1, 0, 0, 2, 0),
-                    Profile::HighQuality => (25, 14_000.0, 2, 0, 0, 2, 0),
-                }
-            } else {
-                match self {
-                    Profile::UltraCompact => (32, 3_000.0, 0, 2, 0, 4, 0),
-                    Profile::Balanced => (28, 6_000.0, 1, 2, 0, 3, 0),
-                    Profile::HighQuality => (24, 14_000.0, 2, 2, 0, 2, 0),
-                }
-            };
+        let (mut cq, base_kbps, quality_tier, gop_secs): (u32, f64, u32, u32) = if fps > 60 {
+            match self {
+                Profile::Light => (30, 7_000.0, 0, 2),
+                Profile::UltraCompact => (33, 3_600.0, 0, 2),
+                Profile::Balanced => (29, 8_000.0, 1, 2),
+                Profile::HighQuality => (25, 16_000.0, 2, 2),
+            }
+        } else {
+            match self {
+                Profile::Light => (29, 7_000.0, 0, 3),
+                Profile::UltraCompact => (32, 3_600.0, 0, 4),
+                Profile::Balanced => (28, 8_000.0, 1, 3),
+                Profile::HighQuality => (24, 16_000.0, 2, 2),
+            }
+        };
         if codec == Codec::H264 {
             cq = cq.saturating_sub(4);
         }
         let scale = (width as f64 * height as f64 * fps as f64) / (1920.0 * 1080.0 * 60.0);
         let kbps = (base_kbps * scale.powf(0.75)).max(1_000.0) as u32;
-        RateControl { cq, maxrate_kbps: kbps, quality_tier: tier, b_frames: bf, lookahead, gop_secs, multipass }
+        RateControl { cq, maxrate_kbps: kbps, quality_tier, gop_secs }
     }
 }
-
 /// Capture target: Full Screen monitor, a specific application Window, or a Custom Region.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -569,4 +572,18 @@ pub struct AudioLevels {
     pub app_peaks: HashMap<String, f32>,
     /// Problems the user should know about (unplugged device, blocked microphone, ...).
     pub warnings: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Profile;
+
+    #[test]
+    fn light_profile_scales_down_only() {
+        assert_eq!(Profile::Light.output_size(1920, 1080), (1280, 720));
+        assert_eq!(Profile::Light.output_size(2560, 1600), (1152, 720));
+        assert_eq!(Profile::Light.output_size(1280, 720), (1280, 720));
+        assert_eq!(Profile::Light.output_size(801, 601), (800, 600));
+        assert_eq!(Profile::Balanced.output_size(3840, 2160), (3840, 2160));
+    }
 }

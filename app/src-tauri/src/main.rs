@@ -641,20 +641,41 @@ fn handle_hotkey_or_tray(app: AppHandle, action: &str) {
         }
         "toggle_mic" => do_toggle_mic_mute(&app),
         "quit" => {
-            let state = app.state::<AppState>();
-            let _guard = state.action_lock.lock().unwrap();
-            let pipe = state.pipeline.lock().unwrap().take();
-            if let Some(pipe) = pipe {
-                pipe.shutdown();
-            }
-            state.flush_settings();
-            if let Some(m) = state.idle_meters.lock().unwrap().take() {
-                m.stop();
-            }
-            app.exit(0);
+            // Not on the main thread: an unfinished stop needs it to update the window and tray.
+            let app = app.clone();
+            std::thread::spawn(move || {
+                let state = app.state::<AppState>();
+                let _guard = state.action_lock.lock().unwrap();
+                let pipe = state.pipeline.lock().unwrap().take();
+                if let Some(pipe) = pipe {
+                    pipe.shutdown();
+                }
+                state.flush_settings();
+                if let Some(m) = state.idle_meters.lock().unwrap().take() {
+                    m.stop();
+                }
+                app.exit(0);
+            });
         }
         _ => {}
     });
+}
+
+/// The window was closed while a recording was being written: leave once the file is complete.
+fn close_when_done(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let _guard = state.action_lock.lock().unwrap();
+    let snap = state.snapshot();
+    if snap.recording || snap.replay_armed {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.destroy();
+        }
+        return;
+    }
+    if let Some(m) = state.idle_meters.lock().unwrap().take() {
+        m.stop();
+    }
+    app.exit(0);
 }
 
 // ─────────────────────────── Tauri IPC Commands ───────────────────────────
@@ -795,13 +816,15 @@ fn get_profiles(monitor: u32, fps: u32, codec: Option<Codec>) -> Result<Vec<Prof
         .map(|c| c.codec)
         .unwrap_or(Codec::Hevc);
     Ok([
+        ("light", Profile::Light),
         ("compact", Profile::UltraCompact),
         ("balanced", Profile::Balanced),
         ("hq", Profile::HighQuality),
     ]
     .into_iter()
     .map(|(id, p)| {
-        let rc = p.rate_control(resolved_codec, o.width & !1, o.height & !1, fps);
+        let (w, h) = p.output_size(o.width, o.height);
+        let rc = p.rate_control(resolved_codec, w, h, fps);
         let est_mb_per_min = ((rc.maxrate_kbps as f64 * 0.38) * 60.0 / 8000.0).round().max(3.0) as u32;
         ProfileDto { id, label: p.label(), cq: rc.cq, maxrate_kbps: rc.maxrate_kbps, est_mb_per_min }
     })
@@ -1258,6 +1281,13 @@ fn main() {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
                 let state = app.state::<AppState>();
+                if matches!(state.action_lock.try_lock(), Err(std::sync::TryLockError::WouldBlock)) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    let app = app.clone();
+                    std::thread::spawn(move || close_when_done(&app));
+                    return;
+                }
                 let snap = state.snapshot();
                 if snap.recording || snap.replay_armed {
                     api.prevent_close();
