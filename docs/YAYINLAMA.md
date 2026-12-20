@@ -23,10 +23,18 @@ Uygulama açılınca (ve açık kaldıkça 3 saatte bir) GitHub deponuzdaki en s
    powershell -ExecutionPolicy Bypass -File .\scripts\yayinla.ps1 -Surum 0.5.2 -Notlar "Neler değişti"
    ```
 
-2. `https://github.com/TWG61/anl-record/releases/new` sayfasını açın.
-3. Etiket (tag) olarak `v0.5.2` yazın.
-4. `dist\yayin\v0.5.2` klasöründeki **iki** dosyayı sürükleyin: `AnL-Record-Setup.exe` ve `latest.json`. Adlarını değiştirmeyin.
-5. "Set as a pre-release" kutusu boş kalsın, **Publish release** düğmesine basın.
+2. Değişen kaynak kodu GitHub'a gönderin (`git commit`, `git push`).
+3. Sürümü iki dosyasıyla birlikte yayınlayın ([GitHub CLI](https://cli.github.com) gerekir):
+
+   ```powershell
+   gh release create v0.5.2 "dist\yayin\v0.5.2\AnL-Record-Setup.exe" "dist\yayin\v0.5.2\latest.json" --repo TWG61/anl-record --title "AnL Record 0.5.2" --notes "Neler değişti"
+   ```
+
+### Tarayıcıdan yayınlamak isterseniz
+
+1. `https://github.com/TWG61/anl-record/releases/new` sayfasını açın, etiket (tag) olarak `v0.5.2` yazın.
+2. `dist\yayin\v0.5.2` klasöründeki **iki** dosyayı "Attach binaries" kutusuna sürükleyin. Adlarını değiştirmeyin.
+3. İki dosya da listede boyutuyla görünmeden **Publish release** düğmesine basmayın.
 
 ## Bilinmesi gerekenler
 
