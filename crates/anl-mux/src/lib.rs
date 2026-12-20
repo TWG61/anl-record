@@ -1,7 +1,7 @@
 //! Multi-track crash-safe MKV writing, lossless MKV → MP4 remuxing, and
 //! direct RAM-to-MP4 clip muxing for Instant Replay.
 
-use anl_core::i18n::{tr, Text};
+use anl_core::i18n::{fill, tr, Text};
 use anl_core::{AudioStreamParams, Codec, EncodedPacket, Error, Result, StreamKind, StreamParams};
 use anl_ffmpeg_sys as ff;
 use std::collections::HashMap;
@@ -207,6 +207,26 @@ impl MkvWriter {
         }
     }
 
+    /// Stores the marked moments (seconds, in order) as chapters. MKV accepts them until the file is closed.
+    pub fn set_marks(&mut self, marks: &[f64], duration_secs: f64) {
+        let ms = |secs: f64| (secs * 1000.0).round() as i64;
+        // Other players expect the first chapter to begin with the video.
+        let starts: Vec<i64> = std::iter::once(0).chain(marks.iter().map(|m| ms(*m))).collect();
+        if self.finished || marks.is_empty() {
+            return;
+        }
+        for (i, start) in starts.iter().enumerate() {
+            let end = starts.get(i + 1).copied().unwrap_or(ms(duration_secs));
+            let title = if i == 0 { tr(Text::ChapterStart).to_string() } else { fill(Text::ChapterMark, &[&i]) };
+            unsafe {
+                let ch = ff::add_chapter(self.fmt, ff::rational(1, 1000), *start, end);
+                if let (false, Ok(k), Ok(v)) = (ch.is_null(), CString::new("title"), CString::new(title)) {
+                    ff::av_dict_set(&mut (*ch).metadata, k.as_ptr(), v.as_ptr(), 0);
+                }
+            }
+        }
+    }
+
     pub fn finish(mut self) -> Result<()> {
         self.close()
     }
@@ -243,7 +263,7 @@ pub struct RemuxReport {
 }
 
 /// Lossless stream-copy remux (`-c copy -movflags +faststart`) preserving all
-/// video and Opus audio tracks (including track titles and `hvc1` tag).
+/// video and Opus audio tracks (including track titles and `hvc1` tag) and the marked moments.
 pub fn remux_to_mp4(src: &Path, dst: &Path) -> Result<RemuxReport> {
     unsafe {
         let csrc = cpath(src)?;
@@ -292,6 +312,7 @@ pub fn remux_to_mp4(src: &Path, dst: &Path) -> Result<RemuxReport> {
             map[i] = next;
             next += 1;
         }
+        ff::copy_chapters(ifmt, ofmt);
         if next == 0 {
             ff::avformat_free_context(ofmt);
             drop(guard_in);

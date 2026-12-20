@@ -1,6 +1,6 @@
 <script lang="ts">
   import { thumbUrl, type RecordingEntry } from "./api";
-  import { t, timeAgo } from "./i18n.svelte";
+  import { clock, fileSize, t, timeAgo } from "./i18n.svelte";
 
   let {
     items,
@@ -17,12 +17,7 @@
   let confirming = $state<string | null>(null);
 
   function dur(s: number): string {
-    if (!s || s <= 0) return "";
-    const t = Math.round(s);
-    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
-  }
-  function size(mb: number): string {
-    return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(1)} MB`;
+    return s > 0 ? clock(Math.round(s)) : "";
   }
   function del(r: RecordingEntry) {
     if (confirming === r.path) {
@@ -48,7 +43,7 @@
       </button>
       <div class="min-w-0 flex-1">
         <div class="truncate">{r.is_clip ? t("clipOf", r.folder) : r.folder}</div>
-        <div class="hint num">{timeAgo(r.modified_unix)}{dur(r.duration_secs) ? `, ${dur(r.duration_secs)}` : ""}, {size(r.size_mb)}</div>
+        <div class="hint num">{timeAgo(r.modified_unix)}{dur(r.duration_secs) ? `, ${dur(r.duration_secs)}` : ""}, {fileSize(r.size_mb)}</div>
       </div>
       <button class="btn icon" title={t("showInFolder")} aria-label={t("showInFolder")} onclick={() => onopen(r)}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" /></svg>

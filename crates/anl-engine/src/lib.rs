@@ -122,6 +122,8 @@ pub struct EngineSnapshot {
     pub frames_encoded: u64,
     pub frames_dropped: u64,
     pub bytes_written: u64,
+    /// Moments marked in the running recording.
+    pub marks: u32,
     pub encoder_label: Option<String>,
     pub adapter: Option<String>,
     pub resolution: Option<String>,
@@ -138,6 +140,7 @@ struct SharedCounters {
     rec_bytes: AtomicU64,
     rec_frames: AtomicU64,
     rec_elapsed_ms: AtomicU64,
+    rec_marks: AtomicU64,
     replay_bytes: AtomicU64,
     replay_buffered_ms: AtomicU64,
     recording: AtomicBool,
@@ -158,6 +161,9 @@ enum FanoutCmd {
     SetPaused {
         paused: bool,
         reply: Sender<()>,
+    },
+    Mark {
+        reply: Sender<Option<f64>>,
     },
     StopRecording {
         reply: Sender<Result<RecordResult>>,
@@ -287,6 +293,13 @@ impl PipelineHandle {
             self.pause_capture.store(false, Ordering::SeqCst);
         }
         log::info!("[ENGINE] set_paused({paused}) applied (replay_armed={replay_on})");
+    }
+
+    /// Marks this moment of the running recording and returns its position in the file (seconds).
+    pub fn mark(&self) -> Option<f64> {
+        let (rtx, rrx) = mpsc::channel();
+        self.cmd_tx.send(FanoutCmd::Mark { reply: rtx }).ok()?;
+        rrx.recv_timeout(Duration::from_secs(2)).ok()?
     }
 
     pub fn stop_recording(&self) -> Result<RecordResult> {
@@ -422,6 +435,7 @@ impl PipelineHandle {
             frames_encoded: self.counters.rec_frames.load(Ordering::Relaxed),
             frames_dropped: self.counters.dropped.load(Ordering::Relaxed),
             bytes_written: self.counters.rec_bytes.load(Ordering::Relaxed),
+            marks: self.counters.rec_marks.load(Ordering::Relaxed) as u32,
             encoder_label: Some(format!("{} · {}", i.encoder.codec.label(), i.encoder.backend.label())),
             adapter: Some(i.adapter.clone()),
             resolution: Some(format!("{}×{}", i.width, i.height)),
@@ -914,6 +928,8 @@ struct ActiveRecording {
     last_rebased_video_dts: i64,
     frames: u64,
     bytes: u64,
+    /// Marked moments, in seconds of the file (pauses are not counted).
+    marks: Vec<f64>,
     write_err: Option<String>,
 }
 
@@ -929,6 +945,19 @@ impl ActiveRecording {
             // paused stretch disappears from picture and sound alike.
             self.file_offset_us = None;
             force_idr.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// Marks less than a second apart count as one.
+    fn mark(&mut self, counters: &SharedCounters) -> f64 {
+        let at = (self.last_rebased_video_dts as f64 / VIDEO_TIME_BASE as f64).max(0.1);
+        match self.marks.last() {
+            Some(last) if at - last < 1.0 => *last,
+            _ => {
+                self.marks.push(at);
+                counters.rec_marks.store(self.marks.len() as u64, Ordering::Relaxed);
+                at
+            }
         }
     }
 
@@ -1014,7 +1043,8 @@ impl ActiveRecording {
         counters.rec_bytes.store(self.bytes, Ordering::Relaxed);
     }
 
-    fn finish_and_remux(self, session: SessionInfo, counters: &SharedCounters) -> RecordResult {
+    fn finish_and_remux(mut self, session: SessionInfo, counters: &SharedCounters) -> RecordResult {
+        self.writer.set_marks(&self.marks, self.last_rebased_video_dts as f64 / VIDEO_TIME_BASE as f64);
         let mut warning = self.write_err;
         if let Err(e) = self.writer.finish() {
             let msg = fill(Text::MkvCloseFailed, &[&e]);
@@ -1084,6 +1114,7 @@ fn fanout_thread(
                     counters.rec_bytes.store(0, Ordering::Relaxed);
                     counters.rec_frames.store(0, Ordering::Relaxed);
                     counters.rec_elapsed_ms.store(0, Ordering::Relaxed);
+                    counters.rec_marks.store(0, Ordering::Relaxed);
                     *rec = Some(ActiveRecording {
                         writer,
                         mkv_path,
@@ -1098,6 +1129,7 @@ fn fanout_thread(
                         last_rebased_video_dts: 0,
                         frames: 0,
                         bytes: 0,
+                        marks: Vec::new(),
                         write_err: None,
                     });
                     force_idr.store(true, Ordering::SeqCst);
@@ -1113,6 +1145,9 @@ fn fanout_thread(
                 r.set_paused(paused, &force_idr);
             }
             let _ = reply.send(());
+        }
+        FanoutCmd::Mark { reply } => {
+            let _ = reply.send(rec.as_mut().map(|r| r.mark(&counters)));
         }
         FanoutCmd::StopRecording { reply } => {
             counters.recording.store(false, Ordering::SeqCst);

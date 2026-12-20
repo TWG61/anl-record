@@ -1,0 +1,30 @@
+{
+  "en": [
+    "Press the clip key (F8) while recording to mark that moment, with its minute and second.",
+    "When you watch the video in the app, the marks appear on the timeline and as buttons below it. One click takes you there.",
+    "New in Settings: \"Open when the computer starts\". The app waits next to the clock without opening a window, and the shortcut keys work right away.",
+    "The app and the installer now speak French. Chinese has been removed.",
+    "Fixed: jumping to a point in a video could start a few seconds too early."
+  ],
+  "tr": [
+    "Kayıt sürerken klip tuşuna (F8) basınca o an, dakikası ve saniyesiyle işaretlenir.",
+    "Videoyu uygulamada izlerken işaretler zaman çizgisinde ve altında düğme olarak görünür. Tıklayınca o ana gidersiniz.",
+    "Ayarlar'da yeni: \"Bilgisayar açıldığında açılsın\". Uygulama pencere açmadan saatin yanında bekler, kısayol tuşları hemen çalışır.",
+    "Uygulama ve kurulum artık Fransızca da konuşuyor. Çince kaldırıldı.",
+    "Düzeltildi: videoda bir yere atlayınca görüntü birkaç saniye öncesinden başlayabiliyordu."
+  ],
+  "es": [
+    "Pulse la tecla de clip (F8) durante la grabación para marcar ese momento, con su minuto y segundo.",
+    "Al ver el vídeo en la aplicación, las marcas aparecen en la línea de tiempo y como botones debajo. Con un clic va a ese momento.",
+    "Nuevo en Ajustes: «Abrir al encender el equipo». La aplicación espera junto al reloj sin abrir ninguna ventana, y los atajos funcionan enseguida.",
+    "La aplicación y el instalador ya están también en francés. Se ha quitado el chino.",
+    "Corregido: al saltar a un punto del vídeo, la imagen podía empezar unos segundos antes."
+  ],
+  "fr": [
+    "Pendant un enregistrement, appuyez sur la touche de clip (F8) pour marquer ce moment, avec sa minute et sa seconde.",
+    "Quand vous regardez la vidéo dans l'application, les repères apparaissent sur la barre de lecture et sous forme de boutons en dessous. Un clic suffit pour y aller.",
+    "Nouveau dans les paramètres : « Ouvrir au démarrage de l'ordinateur ». L'application attend à côté de l'horloge sans ouvrir de fenêtre, et les raccourcis fonctionnent aussitôt.",
+    "L'application et son programme d'installation sont maintenant aussi en français. Le chinois a été retiré.",
+    "Corrigé : en sautant à un endroit d'une vidéo, l'image pouvait commencer quelques secondes trop tôt."
+  ]
+}

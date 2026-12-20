@@ -12,10 +12,12 @@ A light screen and game recorder for Windows 10/11, written in Rust, Tauri 2, Sv
 - **Sound:** Computer sound and microphone are recorded together, and optionally on separate tracks for editing. If the chosen device is unplugged, the Windows default is used and the app shows a warning.
 - **Weak PCs:** The "Light" setting scales the picture down to 720p. Together with 30 FPS it puts the least load on the graphics card.
 - **Instant replay:** Keeps the last 30 seconds, 1 minute or 5 minutes in memory and saves them with a shortcut. It shares the encoder with normal recording.
+- **Marks:** Press the clip key during a recording to mark that moment. The player shows the marks on the timeline and as minute:second buttons; one click jumps there. They are stored in the video as chapters, so other players can show them too.
 - **Crash-safe files:** Recordings are written as MKV first and converted to MP4 at the end without compressing again.
 - **Updates:** When a new version is out, the app tells you at start, lists what is new and updates itself with one click. You can also do it later or skip that version.
-- **Shortcuts:** F9 record, F10 pause, F8 save instant replay, Ctrl+Shift+M microphone. They can be changed in the settings.
-- **Languages:** English, Turkish, Spanish and Simplified Chinese. The app follows the language chosen in the installer and can be changed at the top of the settings.
+- **Shortcuts:** F9 record, F10 pause, F8 save a clip / mark a moment, Ctrl+Shift+M microphone. They can be changed in the settings.
+- **Start with Windows:** Optional, in the settings. The app then waits next to the clock without opening a window.
+- **Languages:** English, Turkish, Spanish and French. The app follows the language chosen in the installer and can be changed at the top of the settings.
 
 ## Building
 

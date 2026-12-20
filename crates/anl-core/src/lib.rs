@@ -363,6 +363,7 @@ pub struct AppSettings {
     pub hud_position: HudPosition,
     pub keep_mkv: bool,
     /// `None` = not chosen in Settings: follow the installer, then Windows.
+    #[serde(deserialize_with = "i18n::known")]
     pub language: Option<i18n::Lang>,
     /// The version the user does not want to be asked about again.
     pub skipped_update: Option<String>,
@@ -587,7 +588,17 @@ pub struct AudioLevels {
 
 #[cfg(test)]
 mod tests {
-    use super::Profile;
+    use super::{AppSettings, Profile};
+    use crate::i18n::Lang;
+
+    #[test]
+    fn unknown_language_keeps_the_other_settings() {
+        let read = |s: &str| toml::from_str::<AppSettings>(s).unwrap();
+        let old = read("fps = 30\nlanguage = \"zh\"");
+        assert_eq!((old.language, old.fps), (None, 30));
+        assert_eq!(read("language = \"fr\"").language, Some(Lang::Fr));
+        assert_eq!(read("fps = 30").language, None);
+    }
 
     #[test]
     fn light_profile_scales_down_only() {

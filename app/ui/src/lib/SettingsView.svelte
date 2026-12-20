@@ -10,6 +10,7 @@
     onSave,
     onPickFolder,
     onCheckUpdate,
+    onError,
   }: {
     settings: AppSettings;
     sys: SystemInfo | null;
@@ -17,19 +18,34 @@
     onSave: (s: AppSettings) => void;
     onPickFolder: () => void;
     onCheckUpdate: () => void;
+    onError: (message: string) => void;
   } = $props();
 
   let capturingKey = $state<keyof AppSettings["hotkeys"] | null>(null);
 
   const hotkeyRows = [
-    { key: "record", label: "keyRecord" },
-    { key: "pause", label: "keyPause" },
-    { key: "save_clip", label: "keyClip" },
-    { key: "mute_mic", label: "keyMic" },
+    { key: "record", label: "keyRecord", hint: null },
+    { key: "pause", label: "keyPause", hint: null },
+    { key: "save_clip", label: "keyClip", hint: "keyClipHint" },
+    { key: "mute_mic", label: "keyMic", hint: null },
   ] as const;
 
   let version = $state("");
   api.version().then((v) => (version = v), () => {});
+
+  // Bu ayar Windows'ta durur; Görev Yöneticisi'nden de değişebildiği için her açılışta oradan okunur.
+  let autostart = $state(false);
+  api.autostart().then((v) => (autostart = v), () => {});
+
+  async function changeAutostart(on: boolean) {
+    autostart = on;
+    try {
+      autostart = await api.setAutostart(on);
+    } catch (e) {
+      autostart = !on;
+      onError(String(e));
+    }
+  }
 
   function update(patch: (draft: AppSettings) => void) {
     const draft: AppSettings = JSON.parse(JSON.stringify(settings));
@@ -181,6 +197,7 @@
       {#each languages as l}<option value={l.id}>{l.name}</option>{/each}
     </select>
   </div>
+  {@render toggle(t("autostart"), t("autostartHint"), autostart, changeAutostart)}
 </section>
 
 <section class="flex flex-col gap-2">
@@ -188,7 +205,10 @@
   <div class="panel">
     {#each hotkeyRows as item}
       <div class="row">
-        <span>{t(item.label)}</span>
+        <span>
+          {t(item.label)}
+          {#if item.hint}<span class="hint block">{t(item.hint)}</span>{/if}
+        </span>
         <button
           class="btn w-[200px]"
           class:primary={capturingKey === item.key}

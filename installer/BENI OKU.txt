@@ -8,7 +8,9 @@ ENGLISH
 - Works on 64-bit Windows 10 and 11 with NVIDIA, AMD or Intel graphics. Without a suitable
   graphics card the processor is used.
 - Slow PC? Choose "Light (720p)" and 30 FPS on the recording page.
-- Shortcuts: F9 record, F10 pause, F8 save instant replay, Ctrl+Shift+M microphone.
+- Shortcuts: F9 record, F10 pause, F8 save a clip / mark a moment, Ctrl+Shift+M microphone.
+- F8 while recording marks that moment. The marks are shown when you watch the video in the app.
+- "Open when the computer starts" can be turned on in the settings.
 
 TÜRKÇE
 - AnL-Record-Setup.exe dosyasını çalıştırın. Yönetici izni gerekmez.
@@ -18,4 +20,6 @@ TÜRKÇE
 - 64-bit Windows 10 ve 11'de NVIDIA, AMD ve Intel ekran kartlarıyla çalışır. Uygun ekran kartı
   yoksa işlemci kullanılır.
 - Bilgisayarınız yavaş mı? Kayıt sayfasında "Hafif (720p)" ve 30 FPS'i seçin.
-- Kısayollar: F9 kayıt, F10 duraklat, F8 Anında Tekrar'ı kaydet, Ctrl+Shift+M mikrofon.
+- Kısayollar: F9 kayıt, F10 duraklat, F8 klip kaydet / anı işaretle, Ctrl+Shift+M mikrofon.
+- Kayıt sürerken F8 o anı işaretler. İşaretler, videoyu uygulamada izlerken görünür.
+- "Bilgisayar açıldığında açılsın" seçeneği Ayarlar'dan açılabilir.

@@ -16,6 +16,31 @@ pub fn rational(num: i32, den: i32) -> AVRational {
     AVRational { num, den }
 }
 
+/// Adds a chapter to an output file. Must happen before the header is written (MKV: before the trailer).
+pub unsafe fn add_chapter(ctx: *mut AVFormatContext, time_base: AVRational, start: i64, end: i64) -> *mut AVChapter {
+    let ch = av_mallocz(std::mem::size_of::<AVChapter>()) as *mut AVChapter;
+    if !ch.is_null() {
+        (*ch).id = (*ctx).nb_chapters as i64 + 1;
+        (*ch).time_base = time_base;
+        (*ch).start = start;
+        (*ch).end = end.max(start);
+        let count = &mut (*ctx).nb_chapters as *mut _ as *mut i32;
+        av_dynarray_add(&mut (*ctx).chapters as *mut _ as *mut std::ffi::c_void, count, ch as *mut std::ffi::c_void);
+    }
+    ch
+}
+
+/// Gives an output file the chapters (and their titles) of the file it is made from.
+pub unsafe fn copy_chapters(from: *const AVFormatContext, to: *mut AVFormatContext) {
+    for i in 0..(*from).nb_chapters as usize {
+        let src = *(*from).chapters.add(i);
+        let ch = add_chapter(to, (*src).time_base, (*src).start, (*src).end);
+        if !ch.is_null() {
+            av_dict_copy(&mut (*ch).metadata, (*src).metadata, 0);
+        }
+    }
+}
+
 /// Render an FFmpeg error code as text.
 pub fn err_string(code: i32) -> String {
     let mut buf = [0i8; 256];

@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod autostart;
 mod bootstrap;
 mod lang;
 mod tray;
@@ -7,7 +8,7 @@ mod update;
 
 use anl_audio::{enumerate_audio_apps, enumerate_audio_devices, AudioAppInfo, AudioDevices, AudioShared, IdleMeterMonitor};
 use anl_capture::{list_capturable_windows, pick_region, PickedRegion, WindowInfo};
-use anl_core::i18n::{self, fill, tr, Lang, Text};
+use anl_core::i18n::{self, clock, decimal, fill, tr, Lang, Text};
 use anl_core::{AppAudioRule, AppSettings, AudioLevels, CaptureMode, Codec, Profile, RecordConfig};
 use anl_encode::{select_encoder, EncoderChoice};
 use anl_engine::{available_encoders, ClipResult, EngineSnapshot, PipelineHandle};
@@ -60,7 +61,8 @@ impl Drop for SingleInstanceGuard {
 /// Enforce single instance via a Windows named mutex + auto-reset wakeup event.
 /// If another instance is already running, signals it to restore & focus its window
 /// and returns `None` so this secondary process can exit immediately (< 2 ms).
-fn acquire_single_instance() -> Option<SingleInstanceGuard> {
+/// A quiet start (with Windows) leaves the running instance as it is.
+fn acquire_single_instance(quiet: bool) -> Option<SingleInstanceGuard> {
     unsafe {
         let Ok(mutex) = CreateMutexW(None, false, w!("Local\\AnLRecord_SingleInstance_Mutex")) else {
             return Some(SingleInstanceGuard { mutex_raw: 0, wake_event_raw: 0 });
@@ -72,7 +74,9 @@ fn acquire_single_instance() -> Option<SingleInstanceGuard> {
             // Allow the existing primary instance to take foreground focus cleanly, then wake it.
             let _ = AllowSetForegroundWindow(ASFW_ANY);
             if let Some(ev) = wake_event {
-                let _ = SetEvent(ev);
+                if !quiet {
+                    let _ = SetEvent(ev);
+                }
                 let _ = CloseHandle(ev);
             }
             let _ = CloseHandle(mutex);
@@ -114,6 +118,8 @@ struct AppState {
     settings_path: PathBuf,
     /// This is the first start after an update; the window shows what is new.
     just_updated: AtomicBool,
+    /// The window was closed for the running recording and comes back when it ends.
+    reopen_window: AtomicBool,
     active_mode: Mutex<CaptureMode>,
     /// Serializes all state-machine transitions (UI clicks, tray clicks, and global hotkeys)
     /// so Start/Stop/Pause/Resume/Replay can NEVER race or desync!
@@ -156,6 +162,7 @@ impl AppState {
             settings_dirty: AtomicBool::new(false),
             settings_path,
             just_updated: AtomicBool::new(just_updated),
+            reopen_window: AtomicBool::new(false),
             active_mode: Mutex::new(CaptureMode::default()),
             action_lock: Mutex::new(()),
             pipeline: Mutex::new(None),
@@ -326,6 +333,7 @@ fn start_recording_locked(
     if let Some(w) = app.get_webview_window("main") {
         apply_window_capture_visibility(&w, settings.hide_from_capture);
         if settings.zero_overhead_mode {
+            state.reopen_window.store(true, Ordering::Relaxed);
             let _ = w.destroy();
         }
     }
@@ -407,7 +415,7 @@ fn do_stop_recording(app: &AppHandle) -> Result<FinishedDto, String> {
         },
     };
 
-    let saved = fill(Text::NoteSavedSize, &[&dto.folder, &format_args!("{:.1}", dto.size_mb)]);
+    let saved = fill(Text::NoteSavedSize, &[&dto.folder, &decimal(dto.size_mb)]);
     state.notifier.notify(
         NotifyKind::Stop,
         tr(Text::NoteStopped),
@@ -417,8 +425,7 @@ fn do_stop_recording(app: &AppHandle) -> Result<FinishedDto, String> {
         },
     );
 
-    let zero_oh = state.settings.lock().unwrap().zero_overhead_mode;
-    if zero_oh && !fullscreen_app_active() {
+    if state.reopen_window.swap(false, Ordering::Relaxed) && !fullscreen_app_active() {
         show_or_create_main_window(app);
     } else if let Some(w) = app.get_webview_window("main") {
         // Restore normal Discord-visible display affinity as soon as recording stops.
@@ -554,7 +561,32 @@ fn do_disarm_replay(app: &AppHandle) -> Result<EngineSnapshot, String> {
     Ok(state.snapshot())
 }
 
-fn do_save_clip(app: &AppHandle) -> Result<ClipResult, String> {
+/// The clip key: marks this moment in the running recording, and saves a clip when Instant Replay is on.
+fn do_clip_key(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let (recording, marked, armed) = match state.pipeline.lock().unwrap().as_ref() {
+        Some(p) if p.is_recording() => (true, p.mark(), p.is_replay_armed()),
+        Some(p) => (false, None, p.is_replay_armed()),
+        None => (false, None, false),
+    };
+    let note = marked.map(|at| fill(Text::NoteMarked, &[&clock(at)]));
+    if let (Some(at), Some(w)) = (marked, app.get_webview_window("main")) {
+        let _ = w.emit("moment-marked", at);
+        let _ = w.emit("engine-status", state.snapshot());
+    }
+    match note {
+        note if armed => do_save_clip(app, note).map(|_| ()),
+        Some(note) => {
+            log::info!("[STATE] {note}");
+            state.notifier.notify(NotifyKind::Mark, note, tr(Text::NoteMarkedHint));
+            Ok(())
+        }
+        None => Err(tr(if recording { Text::NotRecording } else { Text::ReplayOff }).into()),
+    }
+}
+
+/// `note` is shown below the clip's details.
+fn do_save_clip(app: &AppHandle, note: Option<String>) -> Result<ClipResult, String> {
     let state = app.state::<AppState>();
     let settings = state.settings.lock().unwrap().clone();
     // Queue the clip save under the lock, then release the lock IMMEDIATELY before waiting on disk muxing!
@@ -583,10 +615,14 @@ fn do_save_clip(app: &AppHandle) -> Result<ClipResult, String> {
         &clip.codec,
         true,
     );
+    let info = fill(Text::NoteClipInfo, &[&clip.folder, &decimal(clip.size_mb), &format_args!("{:.0}", clip.duration_secs)]);
     state.notifier.notify(
         NotifyKind::Clip,
         tr(Text::NoteClipSaved),
-        fill(Text::NoteClipInfo, &[&clip.folder, &format_args!("{:.1}", clip.size_mb), &format_args!("{:.0}", clip.duration_secs)]),
+        match note {
+            Some(n) => format!("{info}\n{n}"),
+            None => info,
+        },
     );
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.emit("clip-saved", &clip);
@@ -648,7 +684,7 @@ fn handle_hotkey_or_tray(app: AppHandle, action: &str) {
             }
         }
         "save_clip" => {
-            if let Err(e) = do_save_clip(&app) {
+            if let Err(e) = do_clip_key(&app) {
                 log::warn!("[HOTKEY] save_clip error: {e}");
                 app.state::<AppState>()
                     .notifier
@@ -680,21 +716,24 @@ fn handle_hotkey_or_tray(app: AppHandle, action: &str) {
     });
 }
 
+/// True if the app keeps running without its window.
+fn stays_in_tray(app: &AppHandle) -> bool {
+    let snap = app.state::<AppState>().snapshot();
+    snap.recording || snap.replay_armed || autostart::enabled(app)
+}
+
 /// The window was closed while a recording was being written: leave once the file is complete.
 fn close_when_done(app: &AppHandle) {
     let state = app.state::<AppState>();
     let _guard = state.action_lock.lock().unwrap();
-    let snap = state.snapshot();
-    if snap.recording || snap.replay_armed {
-        if let Some(w) = app.get_webview_window("main") {
-            let _ = w.destroy();
-        }
-        return;
-    }
     if let Some(m) = state.idle_meters.lock().unwrap().take() {
         m.stop();
     }
-    app.exit(0);
+    if !stays_in_tray(app) {
+        app.exit(0);
+    } else if let Some(w) = app.get_webview_window("main") {
+        let _ = w.destroy();
+    }
 }
 
 // ─────────────────────────── Tauri IPC Commands ───────────────────────────
@@ -814,6 +853,18 @@ fn save_settings(app: AppHandle, state: tauri::State<AppState>, settings: AppSet
 #[tauri::command]
 fn ui_language() -> Lang {
     i18n::lang()
+}
+
+#[tauri::command(async)]
+fn get_autostart(app: AppHandle) -> bool {
+    autostart::enabled(&app)
+}
+
+/// Returns what Windows has stored afterwards.
+#[tauri::command(async)]
+fn set_autostart(app: AppHandle, on: bool) -> Result<bool, String> {
+    autostart::set(&app, on).map_err(|e| fill(Text::AutostartFailed, &[&e]))?;
+    Ok(autostart::enabled(&app))
 }
 
 #[tauri::command]
@@ -983,7 +1034,7 @@ fn disarm_replay(app: AppHandle) -> Result<EngineSnapshot, String> {
 
 #[tauri::command(async)]
 fn save_clip(app: AppHandle) -> Result<ClipResult, String> {
-    do_save_clip(&app)
+    do_save_clip(&app, None)
 }
 
 #[tauri::command(async)]
@@ -1067,7 +1118,7 @@ fn optimize_av1(state: tauri::State<AppState>, path: String) -> Result<Transcode
 
 #[tauri::command(async)]
 fn pick_output_folder() -> Result<Option<String>, String> {
-    // Without the UTF-8 line, letters like ğ, í or 录 in the chosen path would be lost.
+    // Without the UTF-8 line, letters like ğ, í or é in the chosen path would be lost.
     let script = format!(
         "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '{}'; if($d.ShowDialog() -eq 'OK'){{ Write-Output $d.SelectedPath }}",
         tr(Text::PickFolder).replace('\'', "''")
@@ -1083,11 +1134,12 @@ fn pick_output_folder() -> Result<Option<String>, String> {
 
 fn main() {
     let is_self_test = std::env::args().any(|a| a == "--self-test");
+    let quiet = std::env::args().any(|a| a == autostart::QUIET_ARG);
 
     // Enforce single instance BEFORE unpacking FFmpeg or starting WebView2:
     // if already running, wake & restore the primary window and exit immediately!
     let _single_instance_guard = if !is_self_test {
-        match acquire_single_instance() {
+        match acquire_single_instance(quiet) {
             Some(guard) => Some(guard),
             None => std::process::exit(0),
         }
@@ -1129,11 +1181,11 @@ fn main() {
         .setup(move |app| {
             let handle = app.handle().clone();
 
-            // 1. Keep AnL Record visible on Discord screen share by default (WDA_NONE);
-            //    WDA_EXCLUDEFROMCAPTURE is applied only if user enables `hide_from_capture` while recording.
-            if let Some(w) = handle.get_webview_window("main") {
-                apply_window_capture_visibility(&w, false);
+            // 1. The window. Started with Windows, the app waits next to the clock without one.
+            if !quiet {
+                show_or_create_main_window(&handle);
             }
+            autostart::repair(&handle);
 
             // 1b. Single-instance wakeup listener (0% CPU while sleeping; restores minimized or tray window).
             if wake_event_raw != 0 {
@@ -1193,12 +1245,21 @@ fn main() {
                 std::thread::Builder::new()
                     .name("anl-auto-replay".into())
                     .spawn(move || {
-                        std::thread::sleep(Duration::from_millis(450));
-                        if let Err(e) = do_arm_replay(&h_rep, None, dur) {
-                            log::warn!("auto-arm Instant Replay skipped: {e}");
+                        // Right after logon the screen or the sound may not be ready yet.
+                        for wait_ms in if quiet { &[450, 5_000, 15_000][..] } else { &[450] } {
+                            std::thread::sleep(Duration::from_millis(*wait_ms));
+                            match do_arm_replay(&h_rep, None, dur) {
+                                Ok(_) => break,
+                                Err(e) => log::warn!("auto-arm Instant Replay skipped: {e}"),
+                            }
                         }
                     })
                     .ok();
+            } else if quiet {
+                let st = handle.state::<AppState>();
+                let key = st.settings.lock().unwrap().hotkeys.record.clone();
+                let hint = if key.is_empty() { String::new() } else { fill(Text::NoteReadyHint, &[&key]) };
+                st.notifier.notify(NotifyKind::Ready, tr(Text::NoteReady), hint);
             }
 
             // 5. Adaptive low-overhead UI ticker:
@@ -1282,6 +1343,8 @@ fn main() {
             get_settings,
             save_settings,
             ui_language,
+            get_autostart,
+            set_autostart,
             set_hotkeys_suspended,
             set_active_view,
             get_profiles,
@@ -1324,12 +1387,12 @@ fn main() {
                     std::thread::spawn(move || close_when_done(&app));
                     return;
                 }
-                let snap = state.snapshot();
-                if snap.recording || snap.replay_armed {
+                if let Some(m) = state.idle_meters.lock().unwrap().take() {
+                    m.stop();
+                }
+                if stays_in_tray(app) {
                     api.prevent_close();
                     let _ = window.destroy();
-                } else if let Some(m) = state.idle_meters.lock().unwrap().take() {
-                    m.stop();
                 }
             }
         })
@@ -1338,9 +1401,10 @@ fn main() {
         .run(|app, ev| {
             if let tauri::RunEvent::Exit = ev {
                 app.state::<AppState>().flush_settings();
-            } else if let tauri::RunEvent::ExitRequested { api, .. } = ev {
+            } else if let tauri::RunEvent::ExitRequested { api, code, .. } = ev {
+                // Without a code the last window was closed; with one the app was told to quit.
                 let snap = app.state::<AppState>().snapshot();
-                if snap.recording || snap.replay_armed {
+                if snap.recording || snap.replay_armed || (code.is_none() && stays_in_tray(app)) {
                     api.prevent_exit();
                 }
             }

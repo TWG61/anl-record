@@ -91,6 +91,28 @@ pub fn probe_video_meta(video_path: &Path) -> (f64, u32, u32, String) {
     }
 }
 
+/// The marked moments of a video in seconds (its chapters, except one that begins with the video).
+pub fn read_marks(video_path: &Path) -> Vec<f64> {
+    let Ok(cp) = cpath(video_path) else {
+        return Vec::new();
+    };
+    unsafe {
+        let mut raw: *mut ff::AVFormatContext = ptr::null_mut();
+        if ff::avformat_open_input(&mut raw, cp.as_ptr(), ptr::null(), ptr::null_mut()) < 0 || raw.is_null() {
+            return Vec::new();
+        }
+        let fmt = InFmt(raw);
+        let mut marks: Vec<f64> = (0..(*fmt.0).nb_chapters as usize)
+            .map(|i| *(*fmt.0).chapters.add(i))
+            .filter(|c| (**c).time_base.den > 0)
+            .map(|c| (*c).start as f64 * (*c).time_base.num as f64 / (*c).time_base.den as f64)
+            .filter(|s| *s >= 0.05)
+            .collect();
+        marks.sort_by(f64::total_cmp);
+        marks
+    }
+}
+
 /// Decode one keyframe near `min(1.0s, dur*0.25)`, scale to 480px wide in pure
 /// Rust, and write a compact JPEG thumbnail via `libavcodec` MJPEG.
 pub fn extract_thumbnail_jpeg(video_path: &Path, dst_jpg: &Path, duration_secs: f64) -> Result<()> {
@@ -632,6 +654,8 @@ pub fn transcode_mp4(src: &Path, dst: &Path, kind: TranscodeKind) -> Result<()> 
                 }
             }
         }
+
+        ff::copy_chapters(ifmt.0, ofmt);
 
         let (Some(v_dec), Some(v_enc)) = (v_dec, v_enc) else {
             ff::avformat_free_context(ofmt);

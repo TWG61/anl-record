@@ -98,7 +98,7 @@ Var FinishText
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Turkish"
 !insertmacro MUI_LANGUAGE "Spanish"
-!insertmacro MUI_LANGUAGE "SimpChinese"
+!insertmacro MUI_LANGUAGE "French"
 !insertmacro MUI_RESERVEFILE_LANGDLL
 !include "diller.nsh"
 
@@ -118,8 +118,13 @@ Function .onInit
     !insertmacro MUI_LANGDLL_DISPLAY
   ${Else}
     ReadRegStr $0 HKCU "${UNINST_KEY}" "InstallerLanguage"
-    ${If} $0 != ""
+    ${If} $0 == ${LANG_TURKISH}
+    ${OrIf} $0 == ${LANG_SPANISH}
+    ${OrIf} $0 == ${LANG_FRENCH}
       StrCpy $LANGUAGE $0
+    ${ElseIf} $0 != ""
+      ; İngilizce ya da artık sunulmayan bir dil (0.5.3'teki Çince)
+      StrCpy $LANGUAGE ${LANG_ENGLISH}
     ${EndIf}
   ${EndIf}
 
@@ -394,6 +399,10 @@ Section "Uninstall"
   Delete "$INSTDIR\${APP_EXE}"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir  "$INSTDIR"
+
+  ; "Bilgisayar açıldığında açılsın" kaydı
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_NAME}"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${APP_NAME}"
 
   DeleteRegKey HKCU "${UNINST_KEY}"
   ; NOT: %APPDATA%\AnL Record ayarları ve Videolar\AnL Record kayıtları bilerek KORUNUR!

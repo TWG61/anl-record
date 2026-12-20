@@ -7,7 +7,7 @@
 //!   HTTP, supporting instant `?t=<seconds>` seeking with ZERO temp files on disk!
 
 use crate::media::{
-    copy_yuv_frame, cpath, probe_video_meta, set_opt, AudioTranscoder, CodecCtx, FrameGuard, InFmt, PktGuard,
+    copy_yuv_frame, cpath, probe_video_meta, read_marks, set_opt, AudioTranscoder, CodecCtx, FrameGuard, InFmt, PktGuard,
 };
 use anl_core::{Error, Result};
 use anl_ffmpeg_sys as ff;
@@ -34,6 +34,8 @@ pub struct PlaybackSource {
     pub width: u32,
     pub height: u32,
     pub codec: String,
+    /// Moments marked while recording, in seconds.
+    pub marks: Vec<f64>,
 }
 
 pub struct MediaServer {
@@ -107,6 +109,7 @@ impl MediaServer {
             width: w,
             height: h,
             codec,
+            marks: read_marks(path),
         }
     }
 }
@@ -405,6 +408,14 @@ fn stream_fmp4_h264(stream: &mut TcpStream, path: &Path, seek_secs: f64) -> std:
             return Ok(());
         };
 
+        // Decoding can only begin at a keyframe, up to a few seconds earlier; what lies before the
+        // wanted position is decoded but not sent, so the picture matches the time shown.
+        let mut seek_secs = seek_secs;
+        let v_len = *(*ifmt.0).streams.add(v_in_idx as usize);
+        if (*v_len).duration > 0 && (*v_len).time_base.den > 0 {
+            let len = (*v_len).duration as f64 * (*v_len).time_base.num as f64 / (*v_len).time_base.den as f64;
+            seek_secs = seek_secs.min((len - 0.5).max(0.0));
+        }
         if seek_secs > 0.05 {
             let ts = (seek_secs * ff::AV_TIME_BASE as f64) as i64;
             let _ = ff::av_seek_frame(ifmt.0, -1, ts, ff::AVSEEK_FLAG_BACKWARD as i32);
@@ -437,12 +448,19 @@ fn stream_fmp4_h264(stream: &mut TcpStream, path: &Path, seek_secs: f64) -> std:
         let mut base_v_pts: Option<i64> = None;
         let mut last_v_dts: Option<i64> = None;
 
-        while !sink.broken && ff::av_read_frame(ifmt.0, in_pkt.0) >= 0 {
-            let si = (*in_pkt.0).stream_index;
+        let mut eof = false;
+        while !sink.broken && !eof {
+            eof = ff::av_read_frame(ifmt.0, in_pkt.0) < 0;
+            // At the end the decoder still holds the last few pictures.
+            let (si, data) = if eof { (v_in_idx, ptr::null()) } else { ((*in_pkt.0).stream_index, in_pkt.0 as *const _) };
             if si == v_in_idx {
-                if ff::avcodec_send_packet(v_dec.0, in_pkt.0) >= 0 {
+                if ff::avcodec_send_packet(v_dec.0, data) >= 0 {
                     while !sink.broken && ff::avcodec_receive_frame(v_dec.0, dec_frame.0) == 0 {
                         let raw_pts = ff::av_rescale_q((*dec_frame.0).pts, (*v_ist).time_base, (*v_enc.0).time_base);
+                        if base_v_pts.is_none() && (raw_pts + 1) < (seek_secs * 90_000.0) as i64 {
+                            ff::av_frame_unref(dec_frame.0);
+                            continue;
+                        }
                         let base = *base_v_pts.get_or_insert(raw_pts);
                         let pts = (raw_pts - base).max(0);
                         ff::av_frame_make_writable(conv_frame.0);
@@ -477,9 +495,13 @@ fn stream_fmp4_h264(stream: &mut TcpStream, path: &Path, seek_secs: f64) -> std:
                 }
             } else if si == a_in_idx {
                 if let Some(at) = a_trans.as_mut() {
+                    let tb = (*(*(*ifmt.0).streams.add(si as usize))).time_base;
+                    let heard_at = (*in_pkt.0).pts as f64 * tb.num as f64 / tb.den.max(1) as f64;
                     if ff::avcodec_send_packet(at.dec.0, in_pkt.0) >= 0 {
                         while !sink.broken && ff::avcodec_receive_frame(at.dec.0, dec_frame.0) == 0 {
-                            at.push_decoded(dec_frame.0);
+                            if heard_at + 0.01 >= seek_secs {
+                                at.push_decoded(dec_frame.0);
+                            }
                             ff::av_frame_unref(dec_frame.0);
                         }
                         if at.encode_available(ofmt, out_pkt.0, false).is_err() {

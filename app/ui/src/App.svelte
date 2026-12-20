@@ -20,7 +20,7 @@
     type WhatsNew,
     type WindowInfo,
   } from "./lib/api";
-  import { percent, saveLast, setLang, t, type TextKey } from "./lib/i18n.svelte";
+  import { clock, fileSize, mb, percent, saveLast, setLang, t, type TextKey } from "./lib/i18n.svelte";
   import TitleBar from "./lib/TitleBar.svelte";
   import Sidebar, { type View } from "./lib/Sidebar.svelte";
   import Pills from "./lib/Pills.svelte";
@@ -209,10 +209,11 @@
     );
     unlisteners.push(
       await listenEvent<ClipResult>("clip-saved", (c) => {
-        showToast(t("savedClip", c.folder, c.size_mb.toFixed(1)));
+        showToast(t("savedClip", c.folder, mb(c.size_mb)));
         refreshRecordings();
       }),
     );
+    unlisteners.push(await listenEvent<number>("moment-marked", (at) => showToast(t("marked", clock(at)))));
     unlisteners.push(
       await listenEvent<string>("hotkey-error", (msg) => {
         showToast(msg, "err");
@@ -346,7 +347,7 @@
     busy = true;
     try {
       const c = await api.saveClip();
-      showToast(t("savedClip", c.folder, c.size_mb.toFixed(1)));
+      showToast(t("savedClip", c.folder, mb(c.size_mb)));
       void refreshRecordings();
     } catch (e) {
       showToast(String(e), "err");
@@ -464,7 +465,7 @@
     galleryBusyPath = r.path;
     try {
       const res = await api.exportH264(r.path);
-      showToast(t("shareReady", res.output_mb.toFixed(1)));
+      showToast(t("shareReady", mb(res.output_mb)));
       await refreshRecordings();
     } catch (e) {
       showToast(String(e), "err");
@@ -476,7 +477,7 @@
     galleryBusyPath = r.path;
     try {
       const res = await api.optimizeAv1(r.path);
-      showToast(t("smallReady", res.original_mb.toFixed(1), res.output_mb.toFixed(1)));
+      showToast(t("smallReady", mb(res.original_mb), mb(res.output_mb)));
       await refreshRecordings();
     } catch (e) {
       showToast(String(e), "err");
@@ -486,7 +487,7 @@
   }
 
   function savedText(f: FinishedDto): string {
-    const base = t("savedRecording", fmtTime(f.duration_secs), f.size_mb.toFixed(1));
+    const base = t("savedRecording", fmtTime(f.duration_secs), mb(f.size_mb));
     return f.warning ? `${base}. ${f.warning}` : base;
   }
 
@@ -495,7 +496,6 @@
     const two = (n: number) => String(Math.floor(n)).padStart(2, "0");
     return `${two(all / 3600)}:${two((all % 3600) / 60)}:${two(all % 60)}`;
   }
-  const mb = (b: number) => (b / 1048576).toFixed(1);
 </script>
 
 <div class="relative flex h-full flex-col overflow-hidden">
@@ -519,7 +519,7 @@
             <div class="time num" class:live={recording && !paused}>{fmtTime(status?.elapsed_secs ?? 0)}</div>
             <div class="hint num">
               {#if recording && status}
-                {paused ? t("statePaused") : t("stateRecording")}, {mb(status.bytes_written)} MB
+                {paused ? t("statePaused") : t("stateRecording")}, {fileSize(status.bytes_written / 1048576)}{#if status.marks}, {t("markCount", status.marks)}{:else if settings?.hotkeys.save_clip}, {t("markHint", settings.hotkeys.save_clip)}{/if}
                 {#if status.frames_dropped}<span class="text-warn">, {t("framesSkipped", status.frames_dropped)}</span>{/if}
               {:else if settings?.hotkeys.record}
                 {t("startHint", settings.hotkeys.record)}
@@ -674,7 +674,7 @@
           onOptimizeAv1={onOptimizeAv1}
         />
       {:else if view === "settings" && settings}
-        <SettingsView {settings} {sys} {hotkeyWarnings} onSave={saveSettings} onPickFolder={pickFolder} onCheckUpdate={() => checkUpdate(true)} />
+        <SettingsView {settings} {sys} {hotkeyWarnings} onSave={saveSettings} onPickFolder={pickFolder} onCheckUpdate={() => checkUpdate(true)} onError={(e) => showToast(e, "err")} />
       {/if}
     </main>
   </div>

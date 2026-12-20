@@ -14,10 +14,12 @@ Güncel sürüm numarası `Cargo.toml` ve `app\src-tauri\tauri.conf.json` dosyal
 - **Ses:** Bilgisayar sesi ve mikrofon birlikte kaydedilir. "Sesleri ayrı kanallara da kaydet" açıksa ilk kanal karışık, sonraki kanallar ayrı ayrıdır. Seçili ses aygıtı takılı değilse Windows varsayılanı kullanılır ve arayüzde uyarı görünür.
 - **Zayıf bilgisayarlar:** "Hafif" ayarı görüntüyü 720p'ye küçültür. 30 FPS ile birlikte ekran kartını en az yoran seçenektir.
 - **Anında Tekrar:** Son 30 saniye, 1 dakika ya da 5 dakika bellekte hazır tutulur, kısayolla kaydedilir. Normal kayıtla aynı kodlayıcıyı paylaşır.
+- **İşaretler:** Kayıt sürerken klip tuşuna basınca o an işaretlenir. Oynatıcı işaretleri zaman çizgisinde ve dakika:saniye düğmeleri olarak gösterir, tıklayınca o ana atlar. Videonun içine bölüm (chapter) olarak yazıldıkları için başka oynatıcılar da gösterebilir.
 - **Çökmeye dayanıklı dosya:** Önce MKV yazılır, kayıt bitince yeniden sıkıştırmadan MP4'e çevrilir.
 - **Güncelleme:** Yeni sürüm çıkınca uygulama açılışta haber verir, yenilikleri listeler ve tek tıkla güncellenir. Sonraya bırakılabilir ya da o sürüm atlanabilir.
-- **Kısayollar:** F9 kayıt, F10 duraklat, F8 Anında Tekrar'ı kaydet, Ctrl+Shift+M mikrofon. Ayarlar'dan değişir.
-- **Diller:** İngilizce, Türkçe, İspanyolca ve Basitleştirilmiş Çince. Uygulama, kurulumda seçilen dille açılır; Ayarlar'ın en üstünden değiştirilebilir.
+- **Kısayollar:** F9 kayıt, F10 duraklat, F8 klip kaydet / anı işaretle, Ctrl+Shift+M mikrofon. Ayarlar'dan değişir.
+- **Bilgisayarla birlikte açılma:** İsteğe bağlı, Ayarlar'dan açılır. Uygulama pencere açmadan saatin yanındaki simgede bekler.
+- **Diller:** İngilizce, Türkçe, İspanyolca ve Fransızca. Uygulama, kurulumda seçilen dille açılır; Ayarlar'ın en üstünden değiştirilebilir.
 
 ## Derleme
 

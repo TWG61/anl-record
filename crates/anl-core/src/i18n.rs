@@ -1,7 +1,8 @@
 //! Every text the Rust side shows to the user (notifications, tray menu, warnings, errors),
 //! in all languages of the app. The window has its own table in `app/ui/src/lib/i18n.svelte.ts`.
 
-use serde::{Deserialize, Serialize};
+use serde::de::value::{Error as ValueError, StringDeserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::fmt::Display;
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -12,11 +13,11 @@ pub enum Lang {
     En = 0,
     Tr = 1,
     Es = 2,
-    Zh = 3,
+    Fr = 3,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 4] = [Lang::En, Lang::Tr, Lang::Es, Lang::Zh];
+    pub const ALL: [Lang; 4] = [Lang::En, Lang::Tr, Lang::Es, Lang::Fr];
 
     /// Windows language id (as used by the installer and the display language).
     pub fn from_langid(id: u16) -> Option<Lang> {
@@ -24,10 +25,17 @@ impl Lang {
             0x09 => Some(Lang::En),
             0x1F => Some(Lang::Tr),
             0x0A => Some(Lang::Es),
-            0x04 => Some(Lang::Zh),
+            0x0C => Some(Lang::Fr),
             _ => None,
         }
     }
+}
+
+/// For settings files: a language this version does not have counts as not chosen. Anything else
+/// would make the whole file unreadable (0.5.3 could store "zh").
+pub fn known<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Lang>, D::Error> {
+    let id = Option::<String>::deserialize(d)?;
+    Ok(id.and_then(|s| Lang::deserialize(StringDeserializer::<ValueError>::new(s)).ok()))
 }
 
 static CURRENT: AtomicU8 = AtomicU8::new(Lang::En as u8);
@@ -48,6 +56,19 @@ pub fn tr(text: Text) -> &'static str {
 /// The text in the current language with `{0}`, `{1}`... filled in.
 pub fn fill(text: Text, args: &[&dyn Display]) -> String {
     fill_in(tr(text), args)
+}
+
+/// A number with one digit after the decimal mark of the current language.
+pub fn decimal(n: f64) -> String {
+    let s = format!("{n:.1}");
+    if lang() == Lang::En { s } else { s.replace('.', ",") }
+}
+
+/// A position in a video: "4:05", "1:04:05".
+pub fn clock(secs: f64) -> String {
+    let all = secs.max(0.0) as u64;
+    let (h, m, s) = (all / 3600, all / 60 % 60, all % 60);
+    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
 }
 
 fn fill_in(pattern: &str, args: &[&dyn Display]) -> String {
@@ -76,7 +97,7 @@ fn fill_in(pattern: &str, args: &[&dyn Display]) -> String {
 }
 
 macro_rules! texts {
-    ($($key:ident { $en:literal $tr:literal $es:literal $zh:literal })*) => {
+    ($($key:ident { $en:literal $tr:literal $es:literal $fr:literal })*) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub enum Text { $($key),* }
 
@@ -84,7 +105,7 @@ macro_rules! texts {
             pub const ALL: &'static [Text] = &[$(Text::$key),*];
 
             pub fn get(self, lang: Lang) -> &'static str {
-                let all: [&'static str; 4] = match self { $(Text::$key => [$en, $tr, $es, $zh]),* };
+                let all: [&'static str; 4] = match self { $(Text::$key => [$en, $tr, $es, $fr]),* };
                 all[lang as usize]
             }
         }
@@ -97,61 +118,61 @@ texts! {
         "AnL Record: ready"
         "AnL Record: hazır"
         "AnL Record: listo"
-        "AnL Record：就绪"
+        "AnL Record : prêt"
     }
     TrayRecording {
         "AnL Record: recording"
         "AnL Record: kayıt yapılıyor"
         "AnL Record: grabando"
-        "AnL Record：正在录制"
+        "AnL Record : enregistrement en cours"
     }
     TrayPaused {
         "AnL Record: paused"
         "AnL Record: duraklatıldı"
         "AnL Record: en pausa"
-        "AnL Record：已暂停"
+        "AnL Record : en pause"
     }
     TrayReplay {
         "AnL Record: Instant Replay is on"
         "AnL Record: Anında Tekrar açık"
         "AnL Record: repetición instantánea activada"
-        "AnL Record：即时回放已开启"
+        "AnL Record : relecture instantanée activée"
     }
     MenuShow {
         "Open AnL Record"
         "AnL Record'u aç"
         "Abrir AnL Record"
-        "打开 AnL Record"
+        "Ouvrir AnL Record"
     }
     MenuRecord {
         "Start / stop recording"
         "Kaydı başlat / durdur"
         "Iniciar / detener la grabación"
-        "开始 / 停止录制"
+        "Démarrer / arrêter l'enregistrement"
     }
     MenuPause {
         "Pause / resume"
         "Duraklat / devam et"
         "Pausar / reanudar"
-        "暂停 / 继续"
+        "Mettre en pause / reprendre"
     }
     MenuClip {
-        "Save Instant Replay"
-        "Anında Tekrar'ı kaydet"
-        "Guardar la repetición instantánea"
-        "保存即时回放"
+        "Save clip / mark moment"
+        "Klip kaydet / anı işaretle"
+        "Guardar clip / marcar momento"
+        "Sauvegarder un clip / marquer"
     }
     MenuMic {
         "Mute / unmute microphone"
         "Mikrofonu kapat / aç"
         "Silenciar / activar el micrófono"
-        "麦克风静音 / 取消静音"
+        "Couper / activer le micro"
     }
     MenuQuit {
         "Quit"
         "Çıkış"
         "Salir"
-        "退出"
+        "Quitter"
     }
 
     // ── Notifications ──
@@ -159,109 +180,133 @@ texts! {
         "Recording started"
         "Kayıt başladı"
         "Grabación iniciada"
-        "录制已开始"
+        "Enregistrement démarré"
     }
     NoteStopped {
         "Recording stopped"
         "Kayıt durduruldu"
         "Grabación detenida"
-        "录制已停止"
+        "Enregistrement arrêté"
     }
     NoteSavedSize {
         "{0} · {1} MB saved"
         "{0} · {1} MB kaydedildi"
         "{0} · {1} MB guardados"
-        "{0} · 已保存 {1} MB"
+        "{0} · {1} Mo sauvegardés"
     }
     NotePaused {
         "Recording paused"
         "Kayıt duraklatıldı"
         "Grabación en pausa"
-        "录制已暂停"
+        "Enregistrement en pause"
     }
     NotePausedHint {
         "Press the shortcut again to resume"
         "Devam etmek için kısayola tekrar basın"
         "Pulse el atajo otra vez para continuar"
-        "再次按快捷键即可继续"
+        "Appuyez à nouveau pour reprendre"
     }
     NoteResumed {
         "Recording resumed"
         "Kayıt devam ediyor"
         "Grabación reanudada"
-        "继续录制"
+        "Enregistrement repris"
     }
     NoteResumedHint {
         "The same file continues"
         "Aynı dosyaya devam ediliyor"
         "Continúa en el mismo archivo"
-        "继续写入同一个文件"
+        "La suite va dans le même fichier"
     }
     NoteReplayOn {
         "Instant Replay is on"
         "Anında Tekrar açık"
         "Repetición instantánea activada"
-        "即时回放已开启"
+        "Relecture instantanée activée"
     }
     NoteReplayOnHint {
         "The last {0} seconds are kept ready"
         "Son {0} saniye hazır tutuluyor"
         "Se conservan los últimos {0} segundos"
-        "随时可保存最近 {0} 秒"
+        "Les {0} dernières secondes restent prêtes"
     }
     NoteReplayStopped {
         "Instant Replay stopped"
         "Anında Tekrar durdu"
         "Repetición instantánea detenida"
-        "即时回放已停止"
+        "Relecture instantanée arrêtée"
     }
     NoteClipSaved {
         "Clip saved"
         "Klip kaydedildi"
         "Clip guardado"
-        "片段已保存"
+        "Clip sauvegardé"
     }
     NoteClipInfo {
         "{0} · {1} MB ({2} s)"
         "{0} · {1} MB ({2} sn)"
         "{0} · {1} MB ({2} s)"
-        "{0} · {1} MB（{2} 秒）"
+        "{0} · {1} Mo ({2} s)"
+    }
+    NoteMarked {
+        "Marked: {0}"
+        "İşaretlendi: {0}"
+        "Marcado: {0}"
+        "Marqué : {0}"
+    }
+    NoteMarkedHint {
+        "You can jump to it while watching the video"
+        "Videoyu izlerken bu ana atlayabilirsiniz"
+        "Podrá saltar a ese momento al ver el vídeo"
+        "Vous le retrouverez en regardant la vidéo"
+    }
+    NoteReady {
+        "AnL Record is ready"
+        "AnL Record hazır"
+        "AnL Record está listo"
+        "AnL Record est prêt"
+    }
+    NoteReadyHint {
+        "Press {0} to start recording"
+        "Kaydı başlatmak için {0} tuşuna basın"
+        "Pulse {0} para empezar a grabar"
+        "Appuyez sur {0} pour enregistrer"
     }
     NoteMicOff {
         "Microphone muted"
         "Mikrofon kapatıldı"
         "Micrófono silenciado"
-        "麦克风已静音"
+        "Micro coupé"
     }
     NoteMicOn {
         "Microphone on"
         "Mikrofon açıldı"
         "Micrófono activado"
-        "麦克风已开启"
+        "Micro activé"
     }
     NoteMicHint {
         "Only affects the recording"
         "Yalnızca kaydı etkiler"
         "Solo afecta a la grabación"
-        "仅影响录制内容"
+        "N'affecte que l'enregistrement"
     }
     NoteRecordFailed {
         "Recording problem"
         "Kayıt sorunu"
         "Problema al grabar"
-        "录制出现问题"
+        "Problème d'enregistrement"
     }
     NotePauseFailed {
         "Could not pause"
         "Duraklatılamadı"
         "No se pudo pausar"
-        "无法暂停"
+        "Impossible de mettre en pause"
     }
     NoteClipFailed {
         "Could not save the clip"
         "Klip kaydedilemedi"
         "No se pudo guardar el clip"
-        "无法保存片段"
+        "Clip non sauvegardé"
     }
 
     // ── Recording and replay errors ──
@@ -269,145 +314,159 @@ texts! {
         "A recording is already running."
         "Zaten bir kayıt sürüyor."
         "Ya hay una grabación en curso."
-        "已有录制正在进行。"
+        "Un enregistrement est déjà en cours."
     }
     NotRecording {
         "Nothing is being recorded."
         "Şu anda kayıt yapılmıyor."
         "No se está grabando nada."
-        "当前没有在录制。"
+        "Aucun enregistrement n'est en cours."
     }
     StopFailed {
         "The recording could not be finished."
         "Kayıt sonlandırılamadı."
         "No se pudo finalizar la grabación."
-        "无法结束录制。"
+        "L'enregistrement n'a pas pu être finalisé."
     }
     ReplayOff {
         "Instant Replay is off. Turn it on from the Instant Replay page first."
         "Anında Tekrar kapalı. Önce Anında Tekrar sayfasından açın."
         "La repetición instantánea está desactivada. Actívela primero en su página."
-        "即时回放未开启，请先在“即时回放”页面中开启。"
+        "La relecture instantanée est désactivée. Activez-la d'abord sur sa page."
     }
     ReplayNotReady {
         "Nothing to save yet. Wait 1–2 seconds and try again."
         "Henüz kaydedilecek görüntü yok. 1–2 saniye bekleyip yeniden deneyin."
         "Todavía no hay nada que guardar. Espere 1–2 segundos y vuelva a intentarlo."
-        "暂时没有可保存的内容，请等待 1–2 秒后重试。"
+        "Rien à sauvegarder pour l'instant. Attendez 1 à 2 secondes et réessayez."
     }
     ClipFailed {
         "The clip could not be saved."
         "Klip kaydedilemedi."
         "No se pudo guardar el clip."
-        "无法保存该片段。"
+        "Le clip n'a pas pu être sauvegardé."
     }
     NoEncoder {
         "No usable video encoder was found on this computer."
         "Bu bilgisayarda kullanılabilir bir video kodlayıcı bulunamadı."
         "No se encontró ningún codificador de vídeo utilizable en este equipo."
-        "此电脑上没有可用的视频编码器。"
+        "Aucun encodeur vidéo utilisable n'a été trouvé sur cet ordinateur."
     }
     NoMonitor {
         "No connected monitor was found."
         "Bağlı monitör bulunamadı."
         "No se encontró ningún monitor conectado."
-        "未找到已连接的显示器。"
+        "Aucun écran connecté n'a été trouvé."
     }
     ScreenBlocked {
         "The screen could not be captured (it may be locked, or another app is blocking it)"
         "Ekran alınamadı (kilitli olabilir ya da başka bir uygulama engelliyor)"
         "No se pudo capturar la pantalla (puede estar bloqueada u otra aplicación lo impide)"
-        "无法捕获屏幕（屏幕可能已锁定，或被其他应用阻止）"
+        "L'écran n'a pas pu être capturé (il est peut-être verrouillé, ou une autre application l'empêche)"
     }
     WindowGone {
         "The selected window is no longer open."
         "Seçilen pencere artık açık değil."
         "La ventana seleccionada ya no está abierta."
-        "所选窗口已关闭。"
+        "La fenêtre choisie n'est plus ouverte."
     }
     WindowClosed {
         "The recorded window was closed."
         "Kaydedilen pencere kapatıldı."
         "Se cerró la ventana que se estaba grabando."
-        "正在录制的窗口已关闭。"
+        "La fenêtre enregistrée a été fermée."
     }
     PictureLost {
         "The picture could not be captured: {0}"
         "Görüntü alınamadı: {0}"
         "No se pudo capturar la imagen: {0}"
-        "无法捕获画面：{0}"
+        "L'image n'a pas pu être capturée : {0}"
     }
     ResizeFailed {
         "Could not switch to the new resolution: {0}"
         "Yeni çözünürlüğe geçilemedi: {0}"
         "No se pudo cambiar a la nueva resolución: {0}"
-        "无法切换到新的分辨率：{0}"
+        "Impossible de passer à la nouvelle résolution : {0}"
     }
     GpuMemory {
         "The graphics card is out of memory: {0}"
         "Ekran kartı belleği ayrılamadı: {0}"
         "La tarjeta gráfica no tiene memoria suficiente: {0}"
-        "显卡内存不足：{0}"
+        "La carte graphique n'a plus assez de mémoire : {0}"
     }
     SurfaceLost {
         "The encoder did not accept the picture."
         "Kodlayıcı görüntüyü almadı."
         "El codificador no aceptó la imagen."
-        "编码器未接受画面。"
+        "L'encodeur n'a pas accepté l'image."
     }
     ConvertFailed {
         "The picture could not be converted: {0}"
         "Görüntü dönüştürülemedi: {0}"
         "No se pudo convertir la imagen: {0}"
-        "无法转换画面：{0}"
+        "L'image n'a pas pu être convertie : {0}"
     }
     EncodeFailed {
         "The video could not be encoded: {0}"
         "Video kodlanamadı: {0}"
         "No se pudo codificar el vídeo: {0}"
-        "无法编码视频：{0}"
+        "La vidéo n'a pas pu être encodée : {0}"
     }
     MkvCloseFailed {
         "The MKV file could not be closed: {0}"
         "MKV dosyası kapatılamadı: {0}"
         "No se pudo cerrar el archivo MKV: {0}"
-        "无法关闭 MKV 文件：{0}"
+        "Le fichier MKV n'a pas pu être fermé : {0}"
     }
     Mp4Empty {
         "The MP4 could not be created, the MKV file was kept."
         "MP4 oluşturulamadı, MKV dosyası saklandı."
         "No se pudo crear el MP4; se conservó el archivo MKV."
-        "无法生成 MP4，已保留 MKV 文件。"
+        "Le MP4 n'a pas pu être créé ; le fichier MKV a été conservé."
     }
     Mp4Failed {
         "The MP4 could not be created ({0}), the MKV file was kept."
         "MP4 oluşturulamadı ({0}), MKV dosyası saklandı."
         "No se pudo crear el MP4 ({0}); se conservó el archivo MKV."
-        "无法生成 MP4（{0}），已保留 MKV 文件。"
+        "Le MP4 n'a pas pu être créé ({0}) ; le fichier MKV a été conservé."
     }
     NoCopyEncoder {
         "no suitable encoder was found"
         "uygun kodlayıcı bulunamadı"
         "no se encontró un codificador adecuado"
-        "未找到合适的编码器"
+        "aucun encodeur adapté n'a été trouvé"
     }
     NoVideoInFile {
         "There is no video in this file."
         "Bu dosyada video yok."
         "Este archivo no contiene vídeo."
-        "此文件中没有视频。"
+        "Ce fichier ne contient pas de vidéo."
     }
     PreviewFailed {
         "The preview could not be opened."
         "Önizleme açılamadı."
         "No se pudo abrir la vista previa."
-        "无法打开预览。"
+        "L'aperçu n'a pas pu être ouvert."
     }
     OutsideFolder {
         "The file is outside the recordings folder."
         "Dosya kayıt klasörünün dışında."
         "El archivo está fuera de la carpeta de grabaciones."
-        "该文件不在录制文件夹中。"
+        "Le fichier se trouve en dehors du dossier des enregistrements."
+    }
+
+    // ── Chapter names of marked moments, shown by other players ──
+    ChapterStart {
+        "Start"
+        "Başlangıç"
+        "Inicio"
+        "Début"
+    }
+    ChapterMark {
+        "Mark {0}"
+        "İşaret {0}"
+        "Marca {0}"
+        "Repère {0}"
     }
 
     // ── Sound ──
@@ -415,61 +474,61 @@ texts! {
         "The speaker or headphones you chose are not connected. Sound is recorded from the Windows default output."
         "Seçtiğiniz hoparlör ya da kulaklık bağlı değil. Ses, Windows'un varsayılan çıkışından kaydediliyor."
         "El altavoz o los auriculares elegidos no están conectados. El sonido se graba de la salida predeterminada de Windows."
-        "您选择的扬声器或耳机未连接，正在从 Windows 默认输出设备录制声音。"
+        "Le haut-parleur ou le casque choisi n'est pas connecté. Le son est enregistré depuis la sortie par défaut de Windows."
     }
     SpeakerNone {
         "No speaker or headphones are connected. Computer sound cannot be recorded."
         "Bağlı hoparlör ya da kulaklık yok. Bilgisayar sesi kaydedilemiyor."
         "No hay altavoces ni auriculares conectados. No se puede grabar el sonido del equipo."
-        "未连接扬声器或耳机，无法录制电脑声音。"
+        "Aucun haut-parleur ni casque n'est connecté. Le son de l'ordinateur ne peut pas être enregistré."
     }
     SpeakerFailed {
         "Computer sound could not be opened. Another program may be using the audio device exclusively."
         "Bilgisayar sesi açılamadı. Başka bir program ses aygıtını tek başına kullanıyor olabilir."
         "No se pudo abrir el sonido del equipo. Otro programa puede estar usando el dispositivo en exclusiva."
-        "无法打开电脑声音，可能有其他程序正在独占该音频设备。"
+        "Le son de l'ordinateur n'a pas pu être ouvert. Un autre programme utilise peut-être le périphérique audio en mode exclusif."
     }
     MicFallback {
         "The microphone you chose is not connected. The default microphone is used."
         "Seçtiğiniz mikrofon bağlı değil. Varsayılan mikrofon kullanılıyor."
         "El micrófono elegido no está conectado. Se usa el micrófono predeterminado."
-        "您选择的麦克风未连接，正在使用默认麦克风。"
+        "Le micro choisi n'est pas connecté. Le micro par défaut est utilisé."
     }
     MicNone {
         "No microphone is connected. Your voice will not be recorded."
         "Bağlı mikrofon yok. Sesiniz kaydedilmeyecek."
         "No hay ningún micrófono conectado. Su voz no se grabará."
-        "未连接麦克风，您的声音不会被录制。"
+        "Aucun micro n'est connecté. Votre voix ne sera pas enregistrée."
     }
     MicFailed {
         "The microphone could not be opened. Another program may be using it exclusively."
         "Mikrofon açılamadı. Başka bir program onu tek başına kullanıyor olabilir."
         "No se pudo abrir el micrófono. Otro programa puede estar usándolo en exclusiva."
-        "无法打开麦克风，可能有其他程序正在独占使用。"
+        "Le micro n'a pas pu être ouvert. Un autre programme l'utilise peut-être en mode exclusif."
     }
     MicBlocked {
         "Windows is blocking the microphone. Allow desktop apps under Settings > Privacy > Microphone."
         "Windows mikrofona izin vermiyor. Ayarlar > Gizlilik > Mikrofon bölümünden masaüstü uygulamalarına izin verin."
         "Windows bloquea el micrófono. Permita las aplicaciones de escritorio en Configuración > Privacidad > Micrófono."
-        "Windows 阻止了麦克风。请在“设置 > 隐私 > 麦克风”中允许桌面应用访问。"
+        "Windows bloque le micro. Autorisez les applications de bureau dans Paramètres > Confidentialité > Microphone."
     }
     TrackAll {
         "All sounds"
         "Tüm sesler"
         "Todos los sonidos"
-        "全部声音"
+        "Tous les sons"
     }
     TrackSystem {
         "Computer sound"
         "Bilgisayar sesi"
         "Sonido del equipo"
-        "电脑声音"
+        "Son de l'ordinateur"
     }
     TrackMic {
         "Microphone"
         "Mikrofon"
         "Micrófono"
-        "麦克风"
+        "Micro"
     }
 
     // ── Shortcuts and dialogs ──
@@ -477,25 +536,31 @@ texts! {
         "{0}: {1} is already used for another AnL Record shortcut."
         "{0}: {1} tuşu başka bir AnL Record kısayolunda kullanılıyor."
         "{0}: {1} ya se usa en otro atajo de AnL Record."
-        "{0}：{1} 已用于 AnL Record 的其他快捷键。"
+        "{0} : {1} est déjà utilisé pour un autre raccourci d'AnL Record."
     }
     KeyInvalid {
         "{0}: {1} cannot be used as a shortcut."
         "{0}: {1} kısayol olarak kullanılamaz."
         "{0}: {1} no se puede usar como atajo."
-        "{0}：{1} 不能用作快捷键。"
+        "{0} : {1} ne peut pas servir de raccourci."
     }
     PickRegion {
         "Drag to select an area  ·  Cancel: Esc or right click"
         "Bölge seçmek için sürükleyin  ·  Vazgeç: Esc ya da sağ tık"
         "Arrastre para seleccionar una zona  ·  Cancelar: Esc o clic derecho"
-        "拖动以选择区域  ·  取消：Esc 或右键单击"
+        "Faites glisser pour sélectionner une zone  ·  Annuler : Échap ou clic droit"
     }
     PickFolder {
         "Choose the folder for recordings"
         "Kayıtların gideceği klasörü seçin"
         "Elija la carpeta para las grabaciones"
-        "选择保存录制文件的文件夹"
+        "Choisissez le dossier des enregistrements"
+    }
+    AutostartFailed {
+        "The startup setting could not be changed: {0}"
+        "Açılışta başlatma ayarı değiştirilemedi: {0}"
+        "No se pudo cambiar el ajuste de inicio: {0}"
+        "Le réglage de démarrage n'a pas pu être modifié : {0}"
     }
 
     // ── Updates ──
@@ -503,37 +568,37 @@ texts! {
         "The update address is not set yet."
         "Güncelleme adresi henüz ayarlanmamış."
         "La dirección de actualización aún no está configurada."
-        "尚未设置更新地址。"
+        "L'adresse de mise à jour n'est pas encore configurée."
     }
     UpdateNotTrusted {
         "The downloaded file could not be verified, so it was not installed."
         "İndirilen dosya doğrulanamadı, bu yüzden kurulmadı."
         "No se pudo verificar el archivo descargado, por lo que no se instaló."
-        "无法验证下载的文件，因此未安装。"
+        "Le fichier téléchargé n'a pas pu être vérifié, il n'a donc pas été installé."
     }
     UpdateNoRelease {
         "No published version was found."
         "Yayınlanmış bir sürüm bulunamadı."
         "No se encontró ninguna versión publicada."
-        "未找到已发布的版本。"
+        "Aucune version publiée n'a été trouvée."
     }
     UpdateFailed {
         "The update failed. Check your internet connection and try again."
         "Güncelleme yapılamadı. İnternet bağlantınızı denetleyip yeniden deneyin."
         "No se pudo actualizar. Compruebe su conexión a Internet e inténtelo de nuevo."
-        "更新失败，请检查网络连接后重试。"
+        "La mise à jour a échoué. Vérifiez votre connexion Internet et réessayez."
     }
     UpdateBusy {
         "The update is already running."
         "Güncelleme zaten sürüyor."
         "La actualización ya está en curso."
-        "更新正在进行中。"
+        "La mise à jour est déjà en cours."
     }
     UpdateWhileRecording {
         "A recording is running. You can update when it ends."
         "Kayıt sürüyor. Kayıt bitince güncelleyebilirsiniz."
         "Hay una grabación en curso. Podrá actualizar cuando termine."
-        "正在录制，录制结束后即可更新。"
+        "Un enregistrement est en cours. Vous pourrez faire la mise à jour quand il sera terminé."
     }
 }
 
@@ -567,12 +632,21 @@ mod tests {
     }
 
     #[test]
+    fn writes_positions_like_a_clock() {
+        assert_eq!(clock(0.4), "0:00");
+        assert_eq!(clock(754.9), "12:34");
+        assert_eq!(clock(3845.0), "1:04:05");
+    }
+
+    #[test]
     fn reads_windows_language_ids() {
         assert_eq!(Lang::from_langid(1055), Some(Lang::Tr));
         assert_eq!(Lang::from_langid(1034), Some(Lang::Es));
         assert_eq!(Lang::from_langid(0x080A), Some(Lang::Es)); // Mexico
-        assert_eq!(Lang::from_langid(2052), Some(Lang::Zh));
+        assert_eq!(Lang::from_langid(1036), Some(Lang::Fr));
+        assert_eq!(Lang::from_langid(0x0C0C), Some(Lang::Fr)); // Canada
         assert_eq!(Lang::from_langid(0x0809), Some(Lang::En)); // United Kingdom
         assert_eq!(Lang::from_langid(0x0407), None); // German
+        assert_eq!(Lang::from_langid(2052), None); // Chinese, offered by 0.5.3 only
     }
 }

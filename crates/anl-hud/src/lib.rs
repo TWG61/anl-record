@@ -25,8 +25,10 @@ pub enum NotifyKind {
     Stop,
     Pause,
     Clip,
+    Mark,
     MicMuted,
     MicUnmuted,
+    Ready,
     Info,
 }
 
@@ -266,9 +268,10 @@ unsafe fn paint_toast(hwnd: HWND) {
             NotifyKind::Stop => COLORREF(0x00EED322),       // cyan #22D3EE
             NotifyKind::Pause => COLORREF(0x0024BFFB),      // amber #FBBF24
             NotifyKind::Clip => COLORREF(0x00F65C8B),       // violet #8B5CF6
+            NotifyKind::Mark => COLORREF(0x005E3FF4),       // crimson
             NotifyKind::MicMuted => COLORREF(0x005E3FF4),   // crimson
             NotifyKind::MicUnmuted => COLORREF(0x0081B910), // emerald #10B981
-            NotifyKind::Info => COLORREF(0x00EED322),
+            NotifyKind::Ready | NotifyKind::Info => COLORREF(0x00EED322),
         };
 
         // Subtle outer border
@@ -329,6 +332,9 @@ fn play_chime(kind: NotifyKind) {
         NotifyKind::MicMuted => &[(440.0, 55), (330.0, 75)],    // low muted pip
         NotifyKind::MicUnmuted => &[(392.0, 55), (587.3, 75)],  // bright unmute pip
         NotifyKind::Info => &[(660.0, 60)],
+        // Silent: a mark is set in the middle of a recording and the sound would end up in the
+        // video; "ready" appears by itself at every start of the computer.
+        NotifyKind::Mark | NotifyKind::Ready => return,
     };
     let wav = build_wav(notes);
     let mut slot = LAST_WAV.lock().unwrap();

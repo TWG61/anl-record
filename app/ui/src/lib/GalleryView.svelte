@@ -1,6 +1,6 @@
 <script lang="ts">
   import { thumbUrl, type RecordingEntry } from "./api";
-  import { dateTime, t } from "./i18n.svelte";
+  import { clock, dateTime, fileSize, t } from "./i18n.svelte";
 
   let {
     items,
@@ -47,16 +47,7 @@
   const totalMb = $derived(filtered.reduce((a, b) => a + b.size_mb, 0));
 
   function dur(s: number): string {
-    if (!s || s <= 0) return "";
-    const t = Math.round(s);
-    const h = Math.floor(t / 3600);
-    const m = Math.floor((t % 3600) / 60);
-    return h > 0
-      ? `${h}:${String(m).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`
-      : `${m}:${String(t % 60).padStart(2, "0")}`;
-  }
-  function fmtSize(mb: number): string {
-    return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(1)} MB`;
+    return s > 0 ? clock(Math.round(s)) : "";
   }
   function del(r: RecordingEntry) {
     if (confirming === r.path) {
@@ -72,7 +63,7 @@
 <div class="flex items-center justify-between gap-4">
   <div>
     <h1 class="page-title">{t("navRecordings")}</h1>
-    <p class="hint num m-0 mt-1">{t("videoCount", filtered.length, fmtSize(totalMb))}</p>
+    <p class="hint num m-0 mt-1">{t("videoCount", filtered.length, fileSize(totalMb))}</p>
   </div>
   <div class="flex items-center gap-2">
     <input class="field w-[200px]" type="search" placeholder={t("searchRecordings")} aria-label={t("search")} bind:value={query} />
@@ -101,7 +92,7 @@
       <div class="flex flex-col gap-2 p-3">
         <div class="min-w-0">
           <div class="truncate font-semibold">{r.is_clip ? t("clipOf", r.folder) : r.folder}</div>
-          <div class="hint num truncate" title={r.name}>{dateTime(r.modified_unix)}, {fmtSize(r.size_mb)}</div>
+          <div class="hint num truncate" title={r.name}>{dateTime(r.modified_unix)}, {fileSize(r.size_mb)}</div>
         </div>
         <div class="flex items-center gap-1">
           <select

@@ -28,7 +28,7 @@ if (-not (Test-Path -LiteralPath $notesPath)) {
     throw "Yenilikler yazılmamış: docs\surumler\$Surum.json. Önceki sürümün dosyasını kopyalayıp dört dilde doldurun."
 }
 $notes = [IO.File]::ReadAllText($notesPath) | ConvertFrom-Json
-foreach ($dil in "en", "tr", "es", "zh") {
+foreach ($dil in "en", "tr", "es", "fr") {
     if (-not @($notes.$dil | Where-Object { "$_".Trim() }).Count) { throw "docs\surumler\$Surum.json içinde '$dil' dili boş." }
 }
 
@@ -65,7 +65,7 @@ $page = @(
     "## What is new", (& $list $notes.en),
     "## Yenilikler", (& $list $notes.tr),
     "<details><summary>Español</summary>", (& $list $notes.es), "</details>",
-    "<details><summary>简体中文</summary>", (& $list $notes.zh), "</details>",
+    "<details><summary>Français</summary>", (& $list $notes.fr), "</details>",
     "---",
     "Already installed? Use the update button in the app. New here? Download **AnL-Record-Setup.exe** below.",
     "Zaten kuruluysa uygulamadaki güncelleme düğmesine basın. İlk kez kuracaksanız aşağıdaki **AnL-Record-Setup.exe** dosyasını indirin."
@@ -75,7 +75,7 @@ $page = @(
 $manifest = [ordered]@{
     version    = $Surum
     notes      = & $list $notes.en
-    notes_i18n = [ordered]@{ en = @($notes.en); tr = @($notes.tr); es = @($notes.es); zh = @($notes.zh) }
+    notes_i18n = [ordered]@{ en = @($notes.en); tr = @($notes.tr); es = @($notes.es); fr = @($notes.fr) }
     pub_date   = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
     platforms  = @{ "windows-x86_64" = [ordered]@{
             signature = $sig

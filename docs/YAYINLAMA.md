@@ -23,7 +23,7 @@ Kayıt sürerken güncelleme yapılmaz.
 
 ## Her yeni sürümde
 
-1. Önceki sürümün dosyasını `docs\surumler\0.5.4.json` adıyla kopyalayın ve yenilikleri dört dilde yazın (`en`, `tr`, `es`, `zh`). Güncelleme penceresi, güncelleme sonrası pencere ve GitHub sayfası bu metni kullanır. Dosya yoksa ya da bir dil boşsa sürüm hazırlanmaz.
+1. Önceki sürümün dosyasını `docs\surumler\0.5.4.json` adıyla kopyalayın ve yenilikleri dört dilde yazın (`en`, `tr`, `es`, `fr`). Güncelleme penceresi, güncelleme sonrası pencere ve GitHub sayfası bu metni kullanır. Dosya yoksa ya da bir dil boşsa sürüm hazırlanmaz.
 2. Hazırlayın (sürüm numarası öncekinden büyük olmalı, dosyalardaki numarayı betik kendisi değiştirir):
 
    ```powershell

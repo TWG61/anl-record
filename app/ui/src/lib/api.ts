@@ -135,6 +135,8 @@ export interface EngineSnapshot {
   frames_encoded: number;
   frames_dropped: number;
   bytes_written: number;
+  /** Süren kayıtta işaretlenen anların sayısı. */
+  marks: number;
   encoder_label: string | null;
   adapter: string | null;
   resolution: string | null;
@@ -187,6 +189,8 @@ export interface PlaybackSource {
   width: number;
   height: number;
   codec: string;
+  /** Kayıt sırasında işaretlenen anlar (saniye). */
+  marks: number[];
 }
 export interface TranscodeResult {
   output_path: string;
@@ -263,6 +267,7 @@ let mockRec = false;
 let mockPaused = false;
 let mockReplay = false;
 let mockStart = 0;
+let mockAutostart = false;
 
 async function mockInvoke(cmd: string, args?: any): Promise<any> {
   await new Promise((r) => setTimeout(r, 60));
@@ -274,6 +279,10 @@ async function mockInvoke(cmd: string, args?: any): Promise<any> {
       return [];
     case "ui_language":
       return mockQuery.get("dil") ?? "en";
+    case "get_autostart":
+      return mockAutostart;
+    case "set_autostart":
+      return (mockAutostart = args.on);
     case "check_update":
       return mockQuery.has("guncelle")
         ? { version: "9.9.9", notes: ownNotes, ask: args.force || mockSettings.skipped_update !== "9.9.9" }
@@ -432,6 +441,7 @@ async function mockInvoke(cmd: string, args?: any): Promise<any> {
         frames_encoded: Math.floor(s * 60),
         frames_dropped: 0,
         bytes_written: Math.floor(s * 180_000),
+        marks: Math.floor(s / 5),
         encoder_label: "HEVC · NVENC",
         adapter: "NVIDIA GeForce RTX 3050 Laptop GPU",
         resolution: "1920×1080",
@@ -446,7 +456,7 @@ async function mockInvoke(cmd: string, args?: any): Promise<any> {
         { path: "c", name: "2026-12-06_13-10-05.mp4", folder: "Desktop", size_mb: 3.1, duration_secs: 45, width: 1920, height: 1080, codec: "H.264", is_clip: false, thumbnail: null, modified_unix: Date.now() / 1000 - 7200 },
       ];
     case "get_playback_source":
-      return { url: "", live_transcode: true, duration_secs: 64, width: 1920, height: 1080, codec: "HEVC" };
+      return { url: "", live_transcode: true, duration_secs: 4864, width: 1920, height: 1080, codec: "HEVC", marks: [34.2, 754, 1601.5, 3845, 4790] };
     default:
       return undefined;
   }
@@ -504,6 +514,8 @@ export const api = {
   systemInfo: () => invoke<SystemInfo>("system_info"),
   getSettings: () => invoke<AppSettings>("get_settings"),
   saveSettings: (settings: AppSettings) => inOrder<string[]>("save_settings", { settings }),
+  autostart: () => invoke<boolean>("get_autostart"),
+  setAutostart: (on: boolean) => invoke<boolean>("set_autostart", { on }),
   setHotkeysSuspended: (suspended: boolean) => invoke<void>("set_hotkeys_suspended", { suspended }),
   setActiveView: (view: string) => invoke<void>("set_active_view", { view }),
   profiles: (monitor: number, fps: number, codec: Codec | null) =>
