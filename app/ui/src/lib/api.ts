@@ -6,6 +6,9 @@ import type { Lang } from "./i18n.svelte";
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 export type Codec = "av1" | "hevc" | "h264";
+/** Kaydı hangi birimin sıkıştıracağı: otomatik, ekran kartı ya da işlemci. */
+export type EncoderDevice = "auto" | "gpu" | "cpu";
+export type Platform = "windows" | "linux";
 export type ProfileId = "light" | "compact" | "balanced" | "hq";
 export type Profile = "light" | "ultracompact" | "balanced" | "highquality";
 export type HudPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right";
@@ -50,6 +53,13 @@ export interface SystemInfo {
   codecs_available: Codec[];
   audio_devices: AudioDevices;
   hotkey_warnings: string[];
+  platform: Platform;
+  /** Hangi pencerenin kaydedileceğini kayıt başlarken masaüstünün kendi penceresi sorar (Wayland). */
+  windows_by_system: boolean;
+  /** Ekran kartında çalışan bir kodlayıcı var mı. */
+  gpu_encoder: boolean;
+  /** İşlemciyle kayıt (H.264) bu bilgisayarda açılıyor mu. */
+  cpu_encoder: boolean;
 }
 export interface ProfileInfo {
   id: ProfileId;
@@ -66,6 +76,16 @@ export interface WindowInfo {
   height: number;
   thumbnail: string | null;
   icon: string | null;
+}
+/** Bu bilgisayardan gönderilmiş bir hata raporu. */
+export interface SentReport {
+  id: number;
+  sent_at: number;
+  excerpt: string;
+}
+export interface ReportState {
+  status: "open" | "closed" | "cancelled";
+  replies: { at: string; text: string }[];
 }
 export interface PickedRegion {
   monitor: number;
@@ -105,6 +125,7 @@ export interface AppSettings {
   fps: number;
   profile: Profile;
   codec: Codec | null;
+  encoder_device: EncoderDevice;
   capture_cursor: boolean;
   auto_organize_by_game: boolean;
   hide_from_capture: boolean;
@@ -227,6 +248,7 @@ let mockSettings: AppSettings = {
   fps: 60,
   profile: "balanced",
   codec: null,
+  encoder_device: "auto",
   capture_cursor: true,
   auto_organize_by_game: true,
   hide_from_capture: false,
@@ -322,6 +344,10 @@ async function mockInvoke(cmd: string, args?: any): Promise<any> {
           inputs: [{ id: "in-1", name: "Mikrofon (Realtek Array)", is_default: true }],
         },
         hotkey_warnings: [],
+        platform: "windows",
+        windows_by_system: false,
+        gpu_encoder: true,
+        cpu_encoder: true,
       };
     case "get_profiles":
       return [
@@ -386,6 +412,16 @@ async function mockInvoke(cmd: string, args?: any): Promise<any> {
     case "set_audio_toggle":
       (mockSettings.audio as any)[args.args.target] = args.args.value;
       return mockInvoke("audio_levels");
+    case "send_report":
+      return { id: 42, sent_at: Math.floor(Date.now() / 1000), excerpt: String(args?.message ?? "").slice(0, 80) };
+    case "report_server_state":
+      return "online";
+    case "my_reports":
+      return [{ id: 17, sent_at: Math.floor(Date.now() / 1000) - 86400, excerpt: "Anında tekrar açıkken kayıt başlamıyor" }];
+    case "report_state":
+      return { status: "open", replies: [{ at: new Date().toISOString(), text: "Teşekkürler, bir sonraki sürümde düzeltildi." }] };
+    case "cancel_report":
+      return { status: "cancelled", replies: [] };
     case "pick_capture_region":
       return { monitor: 0, x: 160, y: 90, width: 1280, height: 720 };
     case "start_recording":
@@ -522,6 +558,16 @@ export const api = {
     invoke<ProfileInfo[]>("get_profiles", { monitor, fps, codec }),
   listWindows: (withPreviews = true) => invoke<WindowInfo[]>("list_windows", { withPreviews }),
   pickRegion: () => invoke<PickedRegion | null>("pick_capture_region"),
+  sendReport: (message: string, withSystem: boolean) => invoke<SentReport>("send_report", { message, withSystem }),
+  myReports: () => invoke<SentReport[]>("my_reports"),
+  reportServerState: () => invoke<"online" | "offline" | "closed">("report_server_state"),
+  reportState: (id: number) => invoke<ReportState>("report_state", { id }),
+  cancelReport: (id: number) => invoke<ReportState>("cancel_report", { id }),
+  /** Linux bölge seçme penceresinden: sürüklenen alan (ekran pikseli) ya da vazgeçildiyse null. */
+  regionPicked: (area: { x: number; y: number; width: number; height: number } | null) =>
+    invoke<void>("region_picked", { area }),
+  /** Saydam pencere olmayan masaüstünde seçicinin altına konan ekran görüntüsü (genişlik, yükseklik, RGBA). */
+  regionBackdrop: () => invoke<ArrayBuffer>("region_backdrop"),
   listAudioApps: () => invoke<AudioAppInfo[]>("list_audio_apps"),
   setAudioToggle: (target: string, value: boolean) =>
     inOrder<AudioLevels>("set_audio_toggle", { args: { target, value } }),

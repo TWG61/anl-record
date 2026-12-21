@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=AnL Record
+GenericName=Screen Recorder
+GenericName[tr]=Ekran Kaydedici
+GenericName[es]=Grabador de pantalla
+GenericName[fr]=Enregistreur d'écran
+Comment={{comment}}
+Exec={{exec}}
+Icon={{icon}}
+Categories={{categories}}
+Keywords=record;screen;game;clip;replay;video;kayıt;ekran;oyun;
+StartupWMClass={{exec}}
+Terminal=false

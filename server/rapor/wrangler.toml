@@ -1,0 +1,13 @@
+name = "anl-record-rapor"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# The private repository the reports go to, e.g. "TWG61/anl-record-raporlar".
+REPO = "TWG61/anl-record-raporlar"
+
+# At most 5 new reports per minute from one address.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1061"
+simple = { limit = 5, period = 60 }

@@ -1,11 +1,20 @@
-﻿[package]
+[package]
 name = "anl-capture"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
 anl-core = { path = "../anl-core" }
-anl-gpu = { path = "../anl-gpu" }
 serde = { workspace = true }
-windows = { workspace = true }
 log = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+anl-gpu = { path = "../anl-gpu" }
+windows = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = { workspace = true }
+ashpd = { workspace = true }
+futures-lite = { workspace = true }
+libloading = { workspace = true }
+libc = { workspace = true }

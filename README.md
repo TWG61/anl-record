@@ -2,15 +2,21 @@
 
 **English** | [Türkçe](README.tr.md)
 
-A light screen and game recorder for Windows 10/11, written in Rust, Tauri 2, Svelte 5 and FFmpeg.
+A light screen and game recorder for Windows 10/11 and Linux, written in Rust, Tauri 2, Svelte 5 and FFmpeg.
 
-**[Download the latest version](https://github.com/TWG61/anl-record/releases/latest)** (`AnL-Record-Setup.exe`)
+**[Download the latest version](https://github.com/TWG61/anl-record/releases/latest)**
+
+- Windows: `AnL-Record-Setup.exe`
+- Linux: `AnL-Record-x86_64.AppImage` (any distribution: make it executable and open it), `anl-record_amd64.deb` (Ubuntu, Mint, Debian) or `anl-record.x86_64.rpm` (Fedora, openSUSE)
 
 ## What it does
 
 - **Recording:** Full screen, a single window or a region you select. In full screen the picture stays on the graphics card and is compressed there (NVENC, AMF or QuickSync; the processor if none is available). Window recording uses `PrintWindow` and costs more, so use full screen for games.
 - **Sound:** Computer sound and microphone are recorded together, and optionally on separate tracks for editing. If the chosen device is unplugged, the Windows default is used and the app shows a warning.
 - **Weak PCs:** The "Light" setting scales the picture down to 720p. Together with 30 FPS it puts the least load on the graphics card.
+- **Graphics card or processor:** In the settings you choose what compresses the video: Automatic (whichever is less busy), Graphics card or Processor. Computers without a graphics card use the processor.
+- **Linux:** The same features. On Wayland the desktop asks once which screen or window to share; on X11 recording starts right away. The graphics card compresses through VA-API (AMD, Intel) or NVENC (NVIDIA). Shortcuts work on X11 and, on Wayland, through the desktop's own shortcut settings.
+- **Report a problem:** A page in the app sends a report to the developer and shows the answer. The app goes online only on that page and when it checks for updates.
 - **Instant replay:** Keeps the last 30 seconds, 1 minute or 5 minutes in memory and saves them with a shortcut. It shares the encoder with normal recording.
 - **Marks:** Press the clip key during a recording to mark that moment. The player shows the marks on the timeline and as minute:second buttons; one click jumps there. They are stored in the video as chapters, so other players can show them too.
 - **Crash-safe files:** Recordings are written as MKV first and converted to MP4 at the end without compressing again.
@@ -37,6 +43,15 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-setup.ps1
 npm --prefix app run dev
 ```
 
+### Linux
+
+The Linux packages are built in Ubuntu 22.04 (for example in WSL); `scripts/linux/setup.sh` installs what is needed once.
+
+```bash
+bash scripts/linux/build.sh          # AppImage, .deb and .rpm -> dist/linux/
+bash scripts/linux/build.sh --check  # only checks and tests
+```
+
 ## Measuring
 
 ```powershell
@@ -48,4 +63,4 @@ npm --prefix app run dev
 
 AnL Record is licensed under [GPL-3.0](LICENSE): you may read, use and change the code. If you distribute a changed version, you must publish its source code under the same license.
 
-The installer contains the [FFmpeg](https://ffmpeg.org) libraries (LGPL-3.0, version `n8.1.4-3-gdda796fddf`) as separate DLL files. FFmpeg source code: <https://github.com/FFmpeg/FFmpeg>.
+The installer contains the [FFmpeg](https://ffmpeg.org) libraries (LGPL-3.0, version `n8.1.4-3-gdda796fddf`) as separate DLL files; the Linux packages contain them as separate `.so` files (version `n8.1.4-43-gfc652537fd`). FFmpeg source code: <https://github.com/FFmpeg/FFmpeg>.

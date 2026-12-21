@@ -5,9 +5,9 @@
 //! can apply recording-only volume sliders and mutes without ever changing
 //! Windows speaker volume.
 
+use crate::{friendly_app_label, AudioAppInfo};
 use anl_core::{Error, Result};
 use anl_encode::OPUS_SAMPLE_RATE;
-use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::mem::{size_of, ManuallyDrop};
 use std::path::Path;
@@ -34,20 +34,6 @@ use windows::Win32::System::Threading::{
 use windows::Win32::System::Variant::VT_BLOB;
 
 const WAVE_FORMAT_IEEE_FLOAT: u16 = 3;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AudioAppInfo {
-    /// Stable lowercase key used for per-app rules (e.g. `"discord"`, `"spotify"`, `"chrome"`).
-    pub app_key: String,
-    /// Human-friendly label shown in the Audio Mixer UI.
-    pub name: String,
-    /// All active audio PIDs currently belonging to this app.
-    pub pids: Vec<u32>,
-    /// Live peak level 0.0..=1.0 read from Windows session meter.
-    pub peak: f32,
-    /// Cached 32×32 transparent PNG app icon (`data:image/png;base64,...`).
-    pub icon: Option<String>,
-}
 
 fn icon_cache() -> &'static Mutex<HashMap<String, Option<String>>> {
     static CACHE: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
@@ -81,37 +67,6 @@ fn process_exe_path(pid: u32) -> Option<String> {
             return None;
         }
         Some(String::from_utf16_lossy(&buf[..len as usize]))
-    }
-}
-
-fn friendly_app_label(exe_stem: &str) -> String {
-    match exe_stem.to_ascii_lowercase().as_str() {
-        "chrome" => "Google Chrome".into(),
-        "msedge" => "Microsoft Edge".into(),
-        "firefox" => "Firefox".into(),
-        "brave" => "Brave".into(),
-        "opera" | "opera_gx" => "Opera".into(),
-        "discord" | "discordptb" | "discordcanary" => "Discord".into(),
-        "spotify" => "Spotify".into(),
-        "vlc" => "VLC Media Player".into(),
-        "steamwebhelper" | "steam" => "Steam".into(),
-        "valorant-win64-shipping" | "valorant" => "Valorant".into(),
-        "cs2" => "Counter-Strike 2".into(),
-        "league of legends" => "League of Legends".into(),
-        "fortniteclient-win64-shipping" => "Fortnite".into(),
-        "r5apex" => "Apex Legends".into(),
-        "whatsapp" => "WhatsApp".into(),
-        "telegram" => "Telegram".into(),
-        _ => {
-            let trimmed = exe_stem
-                .trim_end_matches("-Win64-Shipping")
-                .trim_end_matches("-Win32-Shipping");
-            let mut chars = trimmed.chars();
-            match chars.next() {
-                Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
-                None => "App".into(),
-            }
-        }
     }
 }
 
@@ -292,7 +247,8 @@ impl IActivateAudioInterfaceCompletionHandler_Impl for ActivationHandler_Impl {
 
 /// Captures 48 kHz stereo `f32` audio exclusively from a single target process tree.
 pub struct ProcessLoopbackCapture {
-    pub pid: u32,
+    /// The process id.
+    pub id: u32,
     pub app_key: String,
     client: IAudioClient,
     capture: IAudioCaptureClient,
@@ -368,7 +324,7 @@ impl ProcessLoopbackCapture {
             client
                 .Start()
                 .map_err(|e| Error::Win(format!("ProcessLoopback Start: {e}")))?;
-            Ok(Self { pid, app_key, client, capture })
+            Ok(Self { id: pid, app_key, client, capture })
         }
     }
 

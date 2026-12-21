@@ -1,8 +1,8 @@
 //! The recording audio thread and the idle level meters.
 
-use crate::capture::{Health, JitterFifo, LiveCapture, RESERVE_FRAMES};
-use crate::process_loopback::{capture_targets, enumerate_audio_apps, ProcessLoopbackCapture};
-use crate::{block_peak, AudioShared, ComGuard, Limiter, MicDsp};
+use crate::fifo::{Health, JitterFifo, RESERVE_FRAMES};
+use crate::{block_peak, capture_targets, enumerate_audio_apps, AudioShared, ComGuard, Limiter, MicDsp};
+use crate::{LiveCapture, ProcessLoopbackCapture};
 use anl_core::i18n::{tr, Text};
 use anl_core::{AudioConfig, AudioStreamParams, EncodedPacket, MediaClock, Result, StreamKind};
 use anl_encode::{AudioEncoder, OPUS_FRAME_SAMPLES};
@@ -12,7 +12,6 @@ use std::sync::mpsc::SyncSender;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
 
 const BLOCK: usize = OPUS_FRAME_SAMPLES * 2;
 const BLOCK_US: i64 = 20_000;
@@ -92,10 +91,10 @@ impl SystemSource {
 
     fn scan_apps(&mut self) {
         let targets = capture_targets();
-        self.apps.retain(|a| targets.iter().any(|(pid, _)| *pid == a.cap.pid));
+        self.apps.retain(|a| targets.iter().any(|(id, _)| *id == a.cap.id));
         let mut tried = 0;
         for (pid, key) in targets {
-            if self.apps.iter().any(|a| a.cap.pid == pid) {
+            if self.apps.iter().any(|a| a.cap.id == pid) {
                 continue;
             }
             tried += 1;
@@ -253,10 +252,7 @@ fn run_session(
     tx: &SyncSender<EncodedPacket>,
 ) {
     let _com = ComGuard::init();
-    unsafe {
-        // A game that uses every core must not starve the sound; this thread is idle >99% of the time.
-        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
-    }
+    raise_thread_priority();
     clear_unused_health(cfg, shared);
     let mut sys = cfg.capture_system.then(|| SystemSource::new(cfg));
     let mut mic = cfg.capture_mic.then(|| MicSource::new(cfg));
@@ -335,6 +331,20 @@ fn run_session(
     }
     reset_meters(shared);
 }
+
+/// A game that uses every core must not starve the sound; this thread is idle >99% of the time.
+#[cfg(windows)]
+fn raise_thread_priority() {
+    use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+    }
+}
+
+/// Linux lets a normal user only lower a priority. Nothing is needed there: the sound server
+/// runs with real-time priority and keeps half a second of sound for us.
+#[cfg(not(windows))]
+fn raise_thread_priority() {}
 
 /// Per-app levels for the mixer tab, only read while somebody is looking at it.
 fn refresh_app_meters(shared: &AudioShared) {

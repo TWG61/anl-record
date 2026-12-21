@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t, type TextKey } from "./i18n.svelte";
 
-  export type View = "record" | "mixer" | "replay" | "gallery" | "settings";
+  export type View = "record" | "mixer" | "replay" | "gallery" | "settings" | "report";
   let {
     view = $bindable(),
     replayArmed = false,
@@ -14,6 +14,7 @@
     { id: "replay", label: "navReplay" },
     { id: "gallery", label: "navRecordings" },
     { id: "settings", label: "navSettings" },
+    { id: "report", label: "navReport" },
   ];
 </script>
 

@@ -1,27 +1,35 @@
-//! System, per-application and microphone capture (WASAPI), mic clean-up, Opus
-//! encoding and live level metering.
+//! System, per-application and microphone capture (Windows: WASAPI; Linux: PulseAudio,
+//! which PipeWire also speaks), mic clean-up, Opus encoding and live level metering.
 
-mod capture;
-pub mod process_loopback;
+mod fifo;
 mod session;
 
-pub use process_loopback::{enumerate_audio_apps, AudioAppInfo};
+#[cfg(windows)]
+mod capture;
+#[cfg(windows)]
+pub mod process_loopback;
+#[cfg(windows)]
+use {capture::LiveCapture, process_loopback::{capture_targets, ProcessLoopbackCapture}};
+#[cfg(windows)]
+pub use process_loopback::enumerate_audio_apps;
+
+#[cfg(target_os = "linux")]
+mod pulse;
+#[cfg(target_os = "linux")]
+use pulse::{capture_targets, LiveCapture, ProcessLoopbackCapture};
+#[cfg(target_os = "linux")]
+pub use pulse::{enumerate_audio_apps, enumerate_audio_devices};
+
 pub use session::{AudioSession, IdleMeterMonitor};
 
 use anl_core::{AppAudioRule, AudioConfig, AudioLevels};
-use anl_encode::{OPUS_FRAME_SAMPLES, OPUS_SAMPLE_RATE};
-use capture::Health;
+use anl_encode::OPUS_FRAME_SAMPLES;
+use fifo::Health;
 use nnnoiseless::DenoiseState;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
-use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
-use windows::Win32::Media::Audio::*;
-use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
-use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ,
-};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AudioDeviceInfo {
@@ -36,13 +44,81 @@ pub struct AudioDevices {
     pub inputs: Vec<AudioDeviceInfo>,
 }
 
-struct ComGuard(bool);
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AudioAppInfo {
+    /// Stable lowercase key used for per-app rules (e.g. `"discord"`, `"spotify"`, `"chrome"`).
+    pub app_key: String,
+    /// Human-friendly label shown in the Audio Mixer UI.
+    pub name: String,
+    /// Windows: the processes playing sound. Linux: the sound streams of the app.
+    pub pids: Vec<u32>,
+    /// Live peak level 0.0..=1.0.
+    pub peak: f32,
+    /// Cached app icon (`data:image/...;base64,...`).
+    pub icon: Option<String>,
+}
+
+/// A readable name for a program, from its file name without extension.
+pub(crate) fn friendly_app_label(exe_stem: &str) -> String {
+    match exe_stem.to_ascii_lowercase().as_str() {
+        "chrome" | "google-chrome" | "google-chrome-stable" => "Google Chrome".into(),
+        "chromium" | "chromium-browser" => "Chromium".into(),
+        "msedge" | "microsoft-edge" => "Microsoft Edge".into(),
+        "firefox" | "firefox-esr" | "firefox-bin" => "Firefox".into(),
+        "brave" | "brave-browser" => "Brave".into(),
+        "opera" | "opera_gx" => "Opera".into(),
+        "discord" | "discordptb" | "discordcanary" => "Discord".into(),
+        "spotify" => "Spotify".into(),
+        "vlc" => "VLC Media Player".into(),
+        "mpv" => "mpv".into(),
+        "steamwebhelper" | "steam" => "Steam".into(),
+        "valorant-win64-shipping" | "valorant" => "Valorant".into(),
+        "cs2" => "Counter-Strike 2".into(),
+        "league of legends" => "League of Legends".into(),
+        "fortniteclient-win64-shipping" => "Fortnite".into(),
+        "r5apex" => "Apex Legends".into(),
+        "whatsapp" => "WhatsApp".into(),
+        "telegram" | "telegram-desktop" => "Telegram".into(),
+        "obs" => "OBS Studio".into(),
+        _ => {
+            let trimmed = exe_stem
+                .trim_end_matches("-Win64-Shipping")
+                .trim_end_matches("-Win32-Shipping")
+                .trim_end_matches("-Linux-Shipping");
+            let mut chars = trimmed.chars();
+            match chars.next() {
+                Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
+                None => "App".into(),
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
+#[cfg(windows)]
+use windows::Win32::Media::Audio::*;
+#[cfg(windows)]
+use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
+#[cfg(windows)]
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ,
+};
+
+/// COM for the current thread (a no-op elsewhere).
+pub(crate) struct ComGuard(#[cfg_attr(not(windows), allow(dead_code))] bool);
 impl ComGuard {
+    #[cfg(windows)]
     fn init() -> Self {
         let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         Self(hr.is_ok())
     }
+    #[cfg(not(windows))]
+    fn init() -> Self {
+        Self(false)
+    }
 }
+#[cfg(windows)]
 impl Drop for ComGuard {
     fn drop(&mut self) {
         if self.0 {
@@ -51,6 +127,7 @@ impl Drop for ComGuard {
     }
 }
 
+#[cfg(windows)]
 fn device_id(dev: &IMMDevice) -> Option<String> {
     unsafe {
         let p = dev.GetId().ok()?;
@@ -60,6 +137,7 @@ fn device_id(dev: &IMMDevice) -> Option<String> {
     }
 }
 
+#[cfg(windows)]
 fn device_name(dev: &IMMDevice) -> String {
     unsafe {
         let Ok(store) = dev.OpenPropertyStore(STGM_READ) else {
@@ -77,6 +155,7 @@ fn device_name(dev: &IMMDevice) -> String {
     }
 }
 
+#[cfg(windows)]
 fn enum_flow(enumerator: &IMMDeviceEnumerator, flow: EDataFlow) -> Vec<AudioDeviceInfo> {
     unsafe {
         let default_id = enumerator
@@ -100,6 +179,7 @@ fn enum_flow(enumerator: &IMMDeviceEnumerator, flow: EDataFlow) -> Vec<AudioDevi
     }
 }
 
+#[cfg(windows)]
 pub fn enumerate_audio_devices() -> AudioDevices {
     let _com = ComGuard::init();
     unsafe {
@@ -309,6 +389,7 @@ impl Limiter {
     }
 }
 
+#[cfg(windows)]
 struct StereoResampler {
     ratio: f64,
     pos: f64,
@@ -316,9 +397,10 @@ struct StereoResampler {
     last_r: f32,
 }
 
+#[cfg(windows)]
 impl StereoResampler {
     fn new(src_rate: u32) -> Self {
-        Self { ratio: src_rate as f64 / OPUS_SAMPLE_RATE as f64, pos: 0.0, last_l: 0.0, last_r: 0.0 }
+        Self { ratio: src_rate as f64 / anl_encode::OPUS_SAMPLE_RATE as f64, pos: 0.0, last_l: 0.0, last_r: 0.0 }
     }
 
     fn push(&mut self, stereo_in: &[f32], out: &mut Vec<f32>) {

@@ -165,7 +165,7 @@
   <div class="row">
     <span>{label}</span>
     <select class="field w-[280px]" aria-label={label} value={value ?? ""} onchange={(e) => set(e.currentTarget.value || null)}>
-      <option value="">{t("windowsDefault")}</option>
+      <option value="">{t(sys?.platform === "linux" ? "systemDefault" : "windowsDefault")}</option>
       {#if value && sys && !list.some((d) => d.id === value)}
         <option {value}>{t("unplugged")}</option>
       {/if}
@@ -255,6 +255,39 @@
         {#if sys?.codecs_available.includes("av1")}<option value="av1">AV1</option>{/if}
       </select>
     </div>
+    <div class="row">
+      <span>
+        {t("encoderDevice")}
+        <span class="hint block">
+          {#if sys && !sys.gpu_encoder}
+            {t("noGpuEncoder")}
+          {:else if sys && !sys.cpu_encoder && settings.encoder_device === "cpu"}
+            {t("noCpuEncoder")}
+          {:else}
+            {t(
+              settings.encoder_device === "cpu"
+                ? "deviceCpuHint"
+                : settings.encoder_device === "gpu"
+                  ? "deviceGpuHint"
+                  : "deviceAutoHint",
+            )}
+          {/if}
+        </span>
+      </span>
+      <select
+        class="field"
+        aria-label={t("encoderDevice")}
+        value={settings.encoder_device ?? "auto"}
+        onchange={(e) => {
+          const v = e.currentTarget.value as AppSettings["encoder_device"];
+          update((d) => (d.encoder_device = v));
+        }}
+      >
+        <option value="auto">{t("recommended", t("auto"))}</option>
+        <option value="gpu">{t("deviceGpu")}</option>
+        <option value="cpu">{t("deviceCpu")}</option>
+      </select>
+    </div>
     {@render toggle(t("showCursor"), "", settings.capture_cursor, (v) => update((d) => (d.capture_cursor = v)))}
     {@render toggle(t("byGame"), t("byGameHint"), settings.auto_organize_by_game, (v) =>
       update((d) => (d.auto_organize_by_game = v)),
@@ -306,9 +339,12 @@
     {@render toggle(t("closeWhileRecording"), t("closeWhileRecordingHint"), settings.zero_overhead_mode, (v) =>
       update((d) => (d.zero_overhead_mode = v)),
     )}
-    {@render toggle(t("hideWindow"), t("hideWindowHint"), settings.hide_from_capture, (v) =>
-      update((d) => (d.hide_from_capture = v)),
-    )}
+    <!-- Linux'ta bir pencereyi ekran kaydından saklamanın yolu yok. -->
+    {#if sys?.platform !== "linux"}
+      {@render toggle(t("hideWindow"), t("hideWindowHint"), settings.hide_from_capture, (v) =>
+        update((d) => (d.hide_from_capture = v)),
+      )}
+    {/if}
   </div>
 </section>
 

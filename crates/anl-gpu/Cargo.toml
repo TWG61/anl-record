@@ -1,9 +1,13 @@
-﻿[package]
+[package]
 name = "anl-gpu"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
 anl-core = { path = "../anl-core" }
+
+[target.'cfg(windows)'.dependencies]
 windows = { workspace = true }
-log = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading = { workspace = true }

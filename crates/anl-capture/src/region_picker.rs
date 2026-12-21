@@ -6,7 +6,6 @@
 
 use anl_core::{Error, Result};
 use anl_gpu::enumerate_outputs;
-use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -15,14 +14,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, VK_ESCAPE, VK_RETURN};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-pub struct PickedRegion {
-    pub monitor: u32,
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-}
+pub use crate::PickedRegion;
 
 #[derive(Default)]
 struct PickerState {

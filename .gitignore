@@ -1,5 +1,7 @@
 /target
 /third_party/ffmpeg
+/third_party/ffmpeg-linux
+/third_party/*.tar.xz
 /third_party/*.zip
 /tools
 /recordings
@@ -15,3 +17,6 @@ dist
 *.key.pub
 *.log
 .env*
+# Cloudflare tool's local files (account name, cache)
+/server/rapor/.wrangler/
+/server/rapor/node_modules/

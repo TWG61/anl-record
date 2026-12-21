@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "anl-encode"
 version.workspace = true
 edition.workspace = true
@@ -7,5 +7,7 @@ edition.workspace = true
 anl-core = { path = "../anl-core" }
 anl-gpu = { path = "../anl-gpu" }
 anl-ffmpeg-sys = { path = "../anl-ffmpeg-sys" }
-windows = { workspace = true }
 log = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true }

@@ -5,5 +5,13 @@ edition.workspace = true
 
 [dependencies]
 anl-core = { path = "../anl-core" }
-windows = { workspace = true }
 log = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = { workspace = true }
+ashpd = { workspace = true }
+futures-lite = { workspace = true }
+async-channel = { workspace = true }

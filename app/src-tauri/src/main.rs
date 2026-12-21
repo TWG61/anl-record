@@ -1,116 +1,43 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-mod autostart;
-mod bootstrap;
-mod lang;
+mod report;
 mod tray;
 mod update;
 
+#[cfg(windows)]
+mod autostart;
+#[cfg(windows)]
+mod bootstrap;
+#[cfg(windows)]
+mod lang;
+#[cfg(windows)]
+mod win;
+#[cfg(windows)]
+use win as os;
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux::{self as os, autostart, lang};
+
 use anl_audio::{enumerate_audio_apps, enumerate_audio_devices, AudioAppInfo, AudioDevices, AudioShared, IdleMeterMonitor};
-use anl_capture::{list_capturable_windows, pick_region, PickedRegion, WindowInfo};
+use anl_capture::{list_capturable_windows, windows_picked_by_system, PickedRegion, WindowInfo};
 use anl_core::i18n::{self, clock, decimal, fill, tr, Lang, Text};
-use anl_core::{AppAudioRule, AppSettings, AudioLevels, CaptureMode, Codec, Profile, RecordConfig};
-use anl_encode::{select_encoder, EncoderChoice};
-use anl_engine::{available_encoders, ClipResult, EngineSnapshot, PipelineHandle};
-use anl_gpu::{enumerate_adapters, enumerate_outputs};
+use anl_core::{AppAudioRule, AppSettings, AudioLevels, Backend, CaptureMode, Codec, EncoderDevice, Profile, RecordConfig};
+use anl_encode::{select_encoder, select_hardware, software_encoder, EncoderChoice};
+use anl_engine::{available_encoders, displays, graphics_cards, ClipResult, EngineSnapshot, PipelineHandle};
 use anl_hotkeys::{HotkeyAction, HotkeyManager};
 use anl_hud::{Notifier, NotifyKind};
 use anl_library::{
     export_h264_compat, optimize_svt_av1, Library, MediaServer, PlaybackSource, RecordingEntry, TranscodeResult,
 };
 use serde::{Deserialize, Serialize};
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindowBuilder, WindowEvent};
 use tray::{setup_tray, translate_tray, update_tray, TrayMood};
-use windows::core::w;
-use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HWND};
-use windows::Win32::System::Threading::{CreateEventW, CreateMutexW, SetEvent, WaitForSingleObject, INFINITE};
-use windows::Win32::UI::Shell::{
-    SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, IsIconic, SetForegroundWindow, SetWindowDisplayAffinity, ShowWindow, ASFW_ANY,
-    SW_RESTORE, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
-};
-
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-/// Keeps the named Win32 single-instance mutex & wakeup event alive for the primary process.
-struct SingleInstanceGuard {
-    mutex_raw: isize,
-    wake_event_raw: isize,
-}
-
-impl Drop for SingleInstanceGuard {
-    fn drop(&mut self) {
-        unsafe {
-            if self.wake_event_raw != 0 {
-                let _ = CloseHandle(HANDLE(self.wake_event_raw as *mut _));
-            }
-            if self.mutex_raw != 0 {
-                let _ = CloseHandle(HANDLE(self.mutex_raw as *mut _));
-            }
-        }
-    }
-}
-
-/// Enforce single instance via a Windows named mutex + auto-reset wakeup event.
-/// If another instance is already running, signals it to restore & focus its window
-/// and returns `None` so this secondary process can exit immediately (< 2 ms).
-/// A quiet start (with Windows) leaves the running instance as it is.
-fn acquire_single_instance(quiet: bool) -> Option<SingleInstanceGuard> {
-    unsafe {
-        let Ok(mutex) = CreateMutexW(None, false, w!("Local\\AnLRecord_SingleInstance_Mutex")) else {
-            return Some(SingleInstanceGuard { mutex_raw: 0, wake_event_raw: 0 });
-        };
-        let already_exists = GetLastError() == ERROR_ALREADY_EXISTS;
-        let wake_event = CreateEventW(None, false, false, w!("Local\\AnLRecord_Wakeup_Event")).ok();
-
-        if already_exists {
-            // Allow the existing primary instance to take foreground focus cleanly, then wake it.
-            let _ = AllowSetForegroundWindow(ASFW_ANY);
-            if let Some(ev) = wake_event {
-                if !quiet {
-                    let _ = SetEvent(ev);
-                }
-                let _ = CloseHandle(ev);
-            }
-            let _ = CloseHandle(mutex);
-            return None;
-        }
-
-        Some(SingleInstanceGuard {
-            mutex_raw: mutex.0 as isize,
-            wake_event_raw: wake_event.map(|h| h.0 as isize).unwrap_or(0),
-        })
-    }
-}
-
-fn bring_window_to_front(win: &WebviewWindow) {
-    let _ = win.unminimize();
-    let _ = win.show();
-    if let Ok(hwnd_raw) = win.hwnd() {
-        let hwnd = HWND(hwnd_raw.0);
-        unsafe {
-            if IsIconic(hwnd).as_bool() {
-                let _ = ShowWindow(hwnd, SW_RESTORE);
-            }
-            let _ = SetForegroundWindow(hwnd);
-        }
-    }
-    let _ = win.set_focus();
-}
-
-/// True while a full-screen game or video owns the screen, so nothing may steal its focus.
-fn fullscreen_app_active() -> bool {
-    unsafe { SHQueryUserNotificationState() }
-        .is_ok_and(|s| s == QUNS_BUSY || s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE)
-}
-
 struct AppState {
     settings: Mutex<AppSettings>,
     /// Volume sliders change settings many times a second; the ticker writes them to disk.
@@ -214,27 +141,20 @@ impl AppState {
     }
 }
 
-/// Control whether the AnL Record window is visible (`WDA_NONE`, default — visible on Discord
-/// screen share!) or hidden from screen capture (`WDA_EXCLUDEFROMCAPTURE`, only when user opts in
-/// AND an active recording is running).
-fn apply_window_capture_visibility(win: &WebviewWindow, hide_from_capture: bool) {
-    if let Ok(hwnd_raw) = win.hwnd() {
-        let hwnd = HWND(hwnd_raw.0);
-        let affinity = if hide_from_capture { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
-        unsafe {
-            if let Err(e) = SetWindowDisplayAffinity(hwnd, affinity) {
-                log::warn!("SetWindowDisplayAffinity({affinity:?}) failed: {e}");
-            }
-        }
-    }
-}
-
 fn sync_window_capture_visibility(app: &AppHandle) {
     let state = app.state::<AppState>();
     let hide_opt = state.settings.lock().unwrap().hide_from_capture;
     let is_rec = state.snapshot().recording;
     if let Some(w) = app.get_webview_window("main") {
-        apply_window_capture_visibility(&w, hide_opt && is_rec);
+        os::hide_from_capture(&w, hide_opt && is_rec);
+    }
+}
+
+/// The encoder a recording would use, before automatic mode has looked at the load.
+fn planned_encoder(avail: &[EncoderChoice], vendor_id: u32, codec: Option<Codec>, device: EncoderDevice) -> Option<EncoderChoice> {
+    match device {
+        EncoderDevice::Cpu => software_encoder().or_else(|| select_hardware(avail, vendor_id, codec)),
+        EncoderDevice::Gpu | EncoderDevice::Auto => select_encoder(avail, vendor_id, codec).ok(),
     }
 }
 
@@ -245,13 +165,13 @@ fn label(c: EncoderChoice) -> String {
 fn show_or_create_main_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         sync_window_capture_visibility(app);
-        bring_window_to_front(&w);
+        os::bring_to_front(&w);
         return;
     }
     if let Some(cfg) = app.config().app.windows.first() {
         if let Ok(w) = WebviewWindowBuilder::from_config(app, cfg).and_then(|b| b.build()) {
             sync_window_capture_visibility(app);
-            bring_window_to_front(&w);
+            os::bring_to_front(&w);
         }
     }
     let state = app.state::<AppState>();
@@ -331,7 +251,7 @@ fn start_recording_locked(
 
     // Apply optional capture hiding ONLY if user turned on `hide_from_capture` (otherwise keep visible on Discord).
     if let Some(w) = app.get_webview_window("main") {
-        apply_window_capture_visibility(&w, settings.hide_from_capture);
+        os::hide_from_capture(&w, settings.hide_from_capture);
         if settings.zero_overhead_mode {
             state.reopen_window.store(true, Ordering::Relaxed);
             let _ = w.destroy();
@@ -425,11 +345,11 @@ fn do_stop_recording(app: &AppHandle) -> Result<FinishedDto, String> {
         },
     );
 
-    if state.reopen_window.swap(false, Ordering::Relaxed) && !fullscreen_app_active() {
+    if state.reopen_window.swap(false, Ordering::Relaxed) && !os::fullscreen_app_active() {
         show_or_create_main_window(app);
     } else if let Some(w) = app.get_webview_window("main") {
         // Restore normal Discord-visible display affinity as soon as recording stops.
-        apply_window_capture_visibility(&w, false);
+        os::hide_from_capture(&w, false);
     }
     state.ensure_idle_meters(app);
     sync_tray(app);
@@ -756,28 +676,31 @@ struct SystemInfo {
     codecs_available: Vec<Codec>,
     audio_devices: AudioDevices,
     hotkey_warnings: Vec<String>,
+    platform: &'static str,
+    /// The desktop asks which window to record when recording starts (Wayland).
+    windows_by_system: bool,
+    gpu_encoder: bool,
+    cpu_encoder: bool,
 }
 
 #[tauri::command(async)]
 fn system_info(state: tauri::State<AppState>) -> Result<SystemInfo, String> {
-    let gpus = enumerate_adapters()
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .map(|(_, n, _)| n)
-        .collect();
+    let gpus = graphics_cards();
     let avail = available_encoders();
-    let preferred_codec = state.settings.lock().unwrap().codec;
-    let monitors = enumerate_outputs()
-        .map_err(|e| e.to_string())?
+    let (preferred_codec, device) = {
+        let s = state.settings.lock().unwrap();
+        (s.codec, s.encoder_device)
+    };
+    let monitors = displays()
         .into_iter()
         .enumerate()
         .map(|(i, o)| MonitorDto {
             index: i as u32,
-            name: o.device_name.trim_start_matches("\\\\.\\").to_string(),
+            encoder: planned_encoder(&avail, o.vendor_id, preferred_codec, device).map(label),
+            name: o.name,
             width: o.width,
             height: o.height,
-            encoder: select_encoder(&avail, o.vendor_id, preferred_codec).ok().map(label),
-            gpu: o.adapter_name,
+            gpu: o.gpu,
         })
         .collect();
     let mut codecs_available = Vec::new();
@@ -793,6 +716,10 @@ fn system_info(state: tauri::State<AppState>) -> Result<SystemInfo, String> {
         codecs_available,
         audio_devices: enumerate_audio_devices(),
         hotkey_warnings: state.hotkey_warnings.lock().unwrap().clone(),
+        platform: if cfg!(windows) { "windows" } else { "linux" },
+        windows_by_system: windows_picked_by_system(),
+        gpu_encoder: avail.iter().any(|e| e.backend != Backend::Software),
+        cpu_encoder: software_encoder().is_some(),
     })
 }
 
@@ -892,10 +819,11 @@ struct ProfileDto {
 }
 
 #[tauri::command(async)]
-fn get_profiles(monitor: u32, fps: u32, codec: Option<Codec>) -> Result<Vec<ProfileDto>, String> {
-    let outs = enumerate_outputs().map_err(|e| e.to_string())?;
+fn get_profiles(state: tauri::State<AppState>, monitor: u32, fps: u32, codec: Option<Codec>) -> Result<Vec<ProfileDto>, String> {
+    let outs = displays();
     let o = outs.get(monitor as usize).or_else(|| outs.first()).ok_or(tr(Text::NoMonitor))?;
-    let resolved_codec = select_encoder(anl_engine::encoders_for_vendor(o.vendor_id), o.vendor_id, codec)
+    let device = state.settings.lock().unwrap().encoder_device;
+    let resolved_codec = planned_encoder(anl_engine::encoders_for_vendor(o.vendor_id), o.vendor_id, codec, device)
         .map(|c| c.codec)
         .unwrap_or(Codec::Hevc);
     Ok([
@@ -921,17 +849,28 @@ fn list_windows(with_previews: Option<bool>) -> Vec<WindowInfo> {
 
 #[tauri::command(async)]
 fn pick_capture_region(app: AppHandle) -> Result<Option<PickedRegion>, String> {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.hide();
+    os::pick_region(&app)
+}
+
+/// From the Linux area picker window: the dragged-out area, or nothing when cancelled.
+#[tauri::command]
+fn region_picked(app: AppHandle, area: Option<serde_json::Value>) {
+    #[cfg(target_os = "linux")]
+    os::region_picked(&app, area.and_then(|a| serde_json::from_value(a).ok()));
+    #[cfg(not(target_os = "linux"))]
+    let _ = (app, area);
+}
+
+/// The still picture under the Linux area picker where windows cannot be see-through.
+#[tauri::command(async)]
+fn region_backdrop(app: AppHandle) -> tauri::ipc::Response {
+    #[cfg(target_os = "linux")]
+    return tauri::ipc::Response::new(os::region_backdrop(&app));
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        tauri::ipc::Response::new(Vec::new())
     }
-    std::thread::sleep(Duration::from_millis(120));
-    let res = pick_region().map_err(|e| e.to_string());
-    if let Some(w) = app.get_webview_window("main") {
-        sync_window_capture_visibility(&app);
-        let _ = w.show();
-        let _ = w.set_focus();
-    }
-    res
 }
 
 #[tauri::command(async)]
@@ -1071,24 +1010,12 @@ fn get_playback_source(state: tauri::State<AppState>, path: String) -> Result<Pl
 
 #[tauri::command(async)]
 fn open_folder(state: tauri::State<AppState>, path: String) -> Result<(), String> {
-    let p = checked_video_path(&state, &path)?;
-    std::process::Command::new("explorer")
-        .raw_arg(format!("/select,\"{}\"", p.display().to_string().trim_start_matches("\\\\?\\")))
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    os::reveal(&checked_video_path(&state, &path)?)
 }
 
 #[tauri::command(async)]
 fn play_recording(state: tauri::State<AppState>, path: String) -> Result<(), String> {
-    let p = checked_video_path(&state, &path)?;
-    let clean = p.display().to_string().trim_start_matches("\\\\?\\").to_string();
-    std::process::Command::new("cmd")
-        .creation_flags(CREATE_NO_WINDOW)
-        .args(["/C", "start", "", &clean])
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    os::open(&checked_video_path(&state, &path)?)
 }
 
 #[tauri::command(async)]
@@ -1118,37 +1045,30 @@ fn optimize_av1(state: tauri::State<AppState>, path: String) -> Result<Transcode
 
 #[tauri::command(async)]
 fn pick_output_folder() -> Result<Option<String>, String> {
-    // Without the UTF-8 line, letters like ğ, í or é in the chosen path would be lost.
-    let script = format!(
-        "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '{}'; if($d.ShowDialog() -eq 'OK'){{ Write-Output $d.SelectedPath }}",
-        tr(Text::PickFolder).replace('\'', "''")
-    );
-    let out = std::process::Command::new("powershell")
-        .creation_flags(CREATE_NO_WINDOW)
-        .args(["-NoProfile", "-STA", "-Command", &script])
-        .output()
-        .map_err(|e| e.to_string())?;
-    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    Ok(if s.is_empty() { None } else { Some(s) })
+    os::pick_folder()
 }
 
 fn main() {
+    // Laptops with two graphics chips: the screen can only be copied through the chip that
+    // drives it. Before anything touches the graphics cards.
+    #[cfg(windows)]
+    anl_gpu::prefer_display_gpu();
     let is_self_test = std::env::args().any(|a| a == "--self-test");
-    let quiet = std::env::args().any(|a| a == autostart::QUIET_ARG);
+    // A desktop shortcut may start the app with a key's switch (`--save-clip`, ...).
+    let switches: Vec<HotkeyAction> = std::env::args().filter_map(|a| HotkeyAction::from_switch(&a)).collect();
+    let quiet = std::env::args().any(|a| a == autostart::QUIET_ARG) || !switches.is_empty();
 
-    // Enforce single instance BEFORE unpacking FFmpeg or starting WebView2:
-    // if already running, wake & restore the primary window and exit immediately!
-    let _single_instance_guard = if !is_self_test {
-        match acquire_single_instance(quiet) {
-            Some(guard) => Some(guard),
+    // One running copy, decided before FFmpeg is unpacked or the web view starts: a second
+    // start hands its wish to the running copy and ends at once.
+    let instance = if is_self_test {
+        None
+    } else {
+        match os::single_instance(quiet) {
+            Some(i) => Some(i),
             None => std::process::exit(0),
         }
-    } else {
-        None
     };
-    let wake_event_raw = _single_instance_guard.as_ref().map(|g| g.wake_event_raw).unwrap_or(0);
-
-    let rt_dir = match bootstrap::init_runtime() {
+    let rt_dir = match os::init_runtime() {
         Ok(d) => d,
         Err(e) => {
             eprintln!("AnL Record runtime init failed: {e}");
@@ -1162,7 +1082,7 @@ fn main() {
             "ok": !encs.is_empty(),
             "runtime_dir": rt_dir.map(|p| p.display().to_string()),
             "encoders": encs,
-            "monitors": enumerate_outputs().map(|m| m.len()).unwrap_or(0),
+            "monitors": displays().len(),
             "audio_apps": enumerate_audio_apps(false).len(),
         });
         if let Some(p) = std::env::args().skip_while(|a| a != "--self-test-out").nth(1) {
@@ -1181,32 +1101,22 @@ fn main() {
         .setup(move |app| {
             let handle = app.handle().clone();
 
-            // 1. The window. Started with Windows, the app waits next to the clock without one.
+            // 1. The window. Started at login, the app waits in the tray without one.
             if !quiet {
                 show_or_create_main_window(&handle);
             }
             autostart::repair(&handle);
 
-            // 1b. Single-instance wakeup listener (0% CPU while sleeping; restores minimized or tray window).
-            if wake_event_raw != 0 {
+            // 1b. Later starts of the app show this window or run their key's action.
+            if let Some(instance) = instance {
                 let h_wake = handle.clone();
-                std::thread::Builder::new()
-                    .name("anl-single-inst".into())
-                    .spawn(move || {
-                        let ev = HANDLE(wake_event_raw as *mut _);
-                        loop {
-                            let r = unsafe { WaitForSingleObject(ev, INFINITE) };
-                            if r.0 != 0 {
-                                break;
-                            }
-                            log::info!("[SINGLE-INSTANCE] Second launch detected -> restoring existing window");
-                            let h_ui = h_wake.clone();
-                            let _ = h_wake.run_on_main_thread(move || {
-                                show_or_create_main_window(&h_ui);
-                            });
-                        }
-                    })
-                    .ok();
+                instance.listen(move |action| match action {
+                    Some(a) => handle_hotkey_or_tray(h_wake.clone(), a.id()),
+                    None => {
+                        let h_ui = h_wake.clone();
+                        let _ = h_wake.run_on_main_thread(move || show_or_create_main_window(&h_ui));
+                    }
+                });
             }
 
             let h_clean = handle.clone();
@@ -1219,15 +1129,7 @@ fn main() {
             // 3. Global Low-Level Keyboard Hook Hotkeys (WH_KEYBOARD_LL)
             let init_hk = handle.state::<AppState>().settings.lock().unwrap().hotkeys.clone();
             let h_hk = handle.clone();
-            let (hk_mgr, hk_warns) = HotkeyManager::start(init_hk, move |act| {
-                let id = match act {
-                    HotkeyAction::ToggleRecord => "toggle_record",
-                    HotkeyAction::TogglePause => "toggle_pause",
-                    HotkeyAction::SaveClip => "save_clip",
-                    HotkeyAction::ToggleMuteMic => "toggle_mic",
-                };
-                handle_hotkey_or_tray(h_hk.clone(), id);
-            });
+            let (hk_mgr, hk_warns) = HotkeyManager::start(init_hk, move |act| handle_hotkey_or_tray(h_hk.clone(), act.id()));
             *handle.state::<AppState>().hotkeys.lock().unwrap() = Some(hk_mgr);
             *handle.state::<AppState>().hotkey_warnings.lock().unwrap() = hk_warns;
 
@@ -1255,11 +1157,16 @@ fn main() {
                         }
                     })
                     .ok();
-            } else if quiet {
+            } else if quiet && switches.is_empty() {
                 let st = handle.state::<AppState>();
                 let key = st.settings.lock().unwrap().hotkeys.record.clone();
                 let hint = if key.is_empty() { String::new() } else { fill(Text::NoteReadyHint, &[&key]) };
                 st.notifier.notify(NotifyKind::Ready, tr(Text::NoteReady), hint);
+            }
+
+            // 4c. The key switches this start was given (the app was not running yet).
+            for a in &switches {
+                handle_hotkey_or_tray(handle.clone(), a.id());
             }
 
             // 5. Adaptive low-overhead UI ticker:
@@ -1350,6 +1257,8 @@ fn main() {
             get_profiles,
             list_windows,
             pick_capture_region,
+            region_picked,
+            region_backdrop,
             list_audio_apps,
             set_audio_toggle,
             set_master_volume,
@@ -1375,8 +1284,16 @@ fn main() {
             update::postpone_update,
             update::whats_new,
             update::open_release,
+            report::send_report,
+            report::my_reports,
+            report::report_server_state,
+            report::report_state,
+            report::cancel_report,
         ])
         .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
                 let state = app.state::<AppState>();

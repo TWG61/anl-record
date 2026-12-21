@@ -29,6 +29,7 @@
   import ReplayView from "./lib/ReplayView.svelte";
   import GalleryView from "./lib/GalleryView.svelte";
   import SettingsView from "./lib/SettingsView.svelte";
+  import ReportView from "./lib/ReportView.svelte";
   import WindowPickerModal from "./lib/WindowPickerModal.svelte";
   import AudioMixerPanel from "./lib/AudioMixerPanel.svelte";
   import VideoPlayerModal from "./lib/VideoPlayerModal.svelte";
@@ -245,7 +246,10 @@
 
   async function onModeChange(id: string) {
     modeKind = id as "full" | "window" | "region";
-    if (id === "window") {
+    if (id === "window" && sys?.windows_by_system) {
+      // Wayland: masaüstü, kayıt başlarken hangi pencerenin kaydedileceğini kendisi sorar.
+      selectedWindow = { hwnd: 0, title: "", exe_name: "", width: 0, height: 0, thumbnail: null, icon: null };
+    } else if (id === "window") {
       await openVisualWindowPicker();
     } else if (id === "region" && !region) {
       await pickRegionNow();
@@ -545,6 +549,8 @@
                   <option value={m.index}>{t("screenItem", m.index + 1, m.width, m.height)}</option>
                 {/each}
               </select>
+            {:else if modeKind === "window" && sys?.windows_by_system}
+              <span class="hint">{t("systemPicksWindow")}</span>
             {:else if modeKind === "window"}
               <div class="flex min-w-0 items-center gap-2">
                 {#if selectedWindow?.icon}<img src={selectedWindow.icon} alt="" class="h-4 w-4" />{/if}
@@ -562,7 +568,7 @@
           </div>
           <Pills items={modeItems} value={modeKind} disabled={pipelineLocked} onselect={onModeChange} />
           {#if modeKind === "window"}
-            <p class="hint m-0">{t("windowHint")}</p>
+            <p class="hint m-0">{t(sys?.windows_by_system ? "systemPicksWindowHint" : "windowHint")}</p>
           {/if}
         </section>
 
@@ -675,6 +681,8 @@
         />
       {:else if view === "settings" && settings}
         <SettingsView {settings} {sys} {hotkeyWarnings} onSave={saveSettings} onPickFolder={pickFolder} onCheckUpdate={() => checkUpdate(true)} onError={(e) => showToast(e, "err")} />
+      {:else if view === "report"}
+          <ReportView onError={(e) => showToast(e, "err")} />
       {/if}
     </main>
   </div>

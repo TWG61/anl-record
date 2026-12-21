@@ -4,11 +4,10 @@
 //! downloads its installer, checks the signature and hands over to the installer, which
 //! replaces the app and starts it again. Nothing is installed without the user's click.
 
-use crate::{AppState, CREATE_NO_WINDOW};
+use crate::AppState;
 use anl_core::i18n::{tr, Text};
 use serde::Serialize;
 use std::collections::HashMap;
-use std::os::windows::process::CommandExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -130,12 +129,7 @@ pub fn open_release(version: String) -> Result<(), String> {
     if version.is_empty() || !version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-')) {
         return Err(tr(Text::UpdateNoRelease).into());
     }
-    std::process::Command::new("explorer")
-        .creation_flags(CREATE_NO_WINDOW)
-        .arg(format!("{RELEASES}/tag/v{version}"))
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    crate::os::open_url(&format!("{RELEASES}/tag/v{version}"))
 }
 
 /// True when `now` is a higher version than `before`.
@@ -200,7 +194,14 @@ async fn run_install(app: &AppHandle, state: &UpdateState) -> Result<(), String>
         if let Some(p) = pipe {
             p.shutdown();
         }
-        update.install(bytes).map_err(message)
+        update.install(bytes).map_err(message)?;
+        // Windows: the installer has already ended this process and starts the new version.
+        // Linux: the new AppImage or package is in place; start it.
+        st.flush_settings();
+        #[cfg(target_os = "linux")]
+        crate::os::restart_after_update(&app);
+        #[allow(unreachable_code)]
+        Ok(())
     })
     .await
     .map_err(|e| e.to_string())?

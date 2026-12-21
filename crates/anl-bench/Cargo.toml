@@ -1,15 +1,15 @@
-﻿[package]
+[package]
 name = "anl-bench"
 version.workspace = true
 edition.workspace = true
 
-[dependencies]
+[target.'cfg(windows)'.dependencies]
 anl-core = { path = "../anl-core" }
 anl-gpu = { path = "../anl-gpu" }
 anl-encode = { path = "../anl-encode" }
 anl-engine = { path = "../anl-engine" }
 anl-hotkeys = { path = "../anl-hotkeys" }
-anyhow = { workspace = true }
 env_logger = { workspace = true }
 log = { workspace = true }
 windows = { workspace = true }
+anyhow = { workspace = true }

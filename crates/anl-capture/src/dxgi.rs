@@ -34,7 +34,13 @@ impl DxgiCapture {
         capture_cursor: bool,
     ) -> Result<Self> {
         let output = gpu.output1(output_index)?;
-        let dup = unsafe { output.DuplicateOutput(&gpu.device) }.map_err(|e| win_err(tr(Text::ScreenBlocked), e))?;
+        let dup = unsafe { output.DuplicateOutput(&gpu.device) }.map_err(|e| {
+            if e.code().0 == anl_gpu::SCREEN_ON_OTHER_GPU {
+                anl_core::Error::msg(tr(Text::ScreenOnOtherGpu))
+            } else {
+                win_err(tr(Text::ScreenBlocked), e)
+            }
+        })?;
         let desc = unsafe { dup.GetDesc() };
         let (width, height) = (desc.ModeDesc.Width, desc.ModeDesc.Height);
         let (canvas, cursor_overlay) = Self::surfaces(gpu, width, height, capture_cursor)?;

@@ -1,0 +1,26 @@
+{
+  "en": [
+    "Fixed: on laptops with two graphics chips, recording and instant replay could stop with \"The screen could not be captured\". The app now uses the chip the screen is connected to.",
+    "New: AnL Record for Linux. AppImage, .deb and .rpm, with the same features as on Windows.",
+    "New in Settings: choose what compresses the video: Automatic, Graphics card or Processor. Automatic picks whichever is less busy, so the app also works on computers without a graphics card.",
+    "New: \"Report a problem\". Write what went wrong; the answer appears in the same place, and you can cancel a report. The app goes online only on that page and when it checks for updates."
+  ],
+  "tr": [
+    "Düzeltildi: iki grafik birimi olan dizüstülerde kayıt ve Anında Tekrar \"Ekran alınamadı\" hatasıyla durabiliyordu. Uygulama artık ekranın bağlı olduğu birimi kullanıyor.",
+    "Yeni: AnL Record artık Linux'ta da var. AppImage, .deb ve .rpm olarak, Windows'taki özelliklerin hepsiyle.",
+    "Ayarlar'da yeni: videoyu neyin sıkıştıracağını seçin: Otomatik, Ekran kartı ya da İşlemci. Otomatik hangisi daha boştaysa onu seçer; böylece ekran kartı olmayan bilgisayarlarda da çalışır.",
+    "Yeni: \"Hata bildir\". Neyin ters gittiğini yazın; cevap aynı yerde görünür, isterseniz raporu iptal edebilirsiniz. Uygulama internete yalnızca bu sayfada ve güncellemeleri denetlerken bağlanır."
+  ],
+  "es": [
+    "Corregido: en portátiles con dos chips gráficos, la grabación y la repetición instantánea podían detenerse con «No se pudo capturar la pantalla». La aplicación usa ahora el chip al que está conectada la pantalla.",
+    "Nuevo: AnL Record para Linux. En AppImage, .deb y .rpm, con las mismas funciones que en Windows.",
+    "Nuevo en Ajustes: elija qué comprime el vídeo: Automático, Tarjeta gráfica o Procesador. Automático elige el que esté menos ocupado, así que la aplicación también funciona en equipos sin tarjeta gráfica.",
+    "Nuevo: «Informar de un problema». Escriba qué falló; la respuesta aparece en el mismo lugar y puede cancelar el informe. La aplicación solo se conecta a internet en esa página y al buscar actualizaciones."
+  ],
+  "fr": [
+    "Corrigé : sur les portables à deux puces graphiques, l'enregistrement et la relecture instantanée pouvaient s'arrêter avec « L'écran n'a pas pu être capturé ». L'application utilise maintenant la puce à laquelle l'écran est relié.",
+    "Nouveau : AnL Record pour Linux. En AppImage, .deb et .rpm, avec les mêmes fonctions que sous Windows.",
+    "Nouveau dans les paramètres : choisissez ce qui compresse la vidéo : Automatique, Carte graphique ou Processeur. Automatique prend le moins occupé, l'application fonctionne donc aussi sur les ordinateurs sans carte graphique.",
+    "Nouveau : « Signaler un problème ». Écrivez ce qui n'a pas marché ; la réponse s'affiche au même endroit et vous pouvez annuler le rapport. L'application ne se connecte à internet que sur cette page et pour vérifier les mises à jour."
+  ]
+}

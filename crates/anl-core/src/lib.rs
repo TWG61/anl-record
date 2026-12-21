@@ -97,6 +97,8 @@ pub enum Backend {
     Nvenc,
     Amf,
     Qsv,
+    /// Linux: AMD and Intel graphics (and others with a VA-API driver).
+    Vaapi,
     Software,
 }
 
@@ -106,16 +108,90 @@ impl Backend {
             Backend::Nvenc => "NVENC",
             Backend::Amf => "AMF",
             Backend::Qsv => "QuickSync",
+            Backend::Vaapi => "VA-API",
             Backend::Software => "CPU",
         }
     }
     pub fn from_vendor_id(id: u32) -> Option<Backend> {
         match id {
             0x10DE => Some(Backend::Nvenc),
-            0x1002 | 0x1022 => Some(Backend::Amf),
-            0x8086 => Some(Backend::Qsv),
-            _ => None,
+            0x1002 | 0x1022 if cfg!(windows) => Some(Backend::Amf),
+            0x8086 if cfg!(windows) => Some(Backend::Qsv),
+            _ if cfg!(windows) => None,
+            0 => None,
+            // Linux: every other graphics driver (AMD, Intel, virtual ones) speaks VA-API.
+            _ => Some(Backend::Vaapi),
         }
+    }
+}
+
+/// Which part of the computer turns the picture into video.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EncoderDevice {
+    /// The graphics card's encoder, unless it is missing or busy and the processor has room.
+    #[default]
+    Auto,
+    Gpu,
+    Cpu,
+}
+
+/// How busy the machine is right before a recording starts (each value 0.0..=1.0).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SystemLoad {
+    pub cpu_busy: f32,
+    pub logical_cores: u32,
+    /// The busiest drawing engine of the graphics card that would encode, if it can be read.
+    pub gpu_busy: Option<f32>,
+    /// Its video encoder unit (another program may already be using it).
+    pub encoder_busy: Option<f32>,
+}
+
+impl SystemLoad {
+    /// Processor cores a software H.264 encoder needs for this picture size, roughly.
+    pub fn cores_needed(width: u32, height: u32, fps: u32) -> f32 {
+        let scale = (width as f32 * height as f32 * fps as f32) / (1920.0 * 1080.0 * 60.0);
+        (2.5 * scale).max(0.5)
+    }
+
+    /// Automatic mode: true when the processor should encode instead of the graphics card.
+    pub fn prefers_cpu(&self, width: u32, height: u32, fps: u32) -> bool {
+        let gpu_full = self.gpu_busy.is_some_and(|b| b >= 0.90) || self.encoder_busy.is_some_and(|b| b >= 0.80);
+        if !gpu_full {
+            return false;
+        }
+        let free_cores = self.logical_cores as f32 * (1.0 - self.cpu_busy.clamp(0.0, 1.0));
+        self.cpu_busy <= 0.60 && free_cores >= Self::cores_needed(width, height, fps) * 1.5
+    }
+}
+
+/// Byte order of a 4-byte pixel in memory ("Bgrx" = blue, green, red, unused).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PixelLayout {
+    Bgrx,
+    Rgbx,
+    Bgra,
+    Rgba,
+}
+
+/// A captured picture in the computer's memory (Linux capture), 4 bytes per pixel.
+#[derive(Debug, Clone, Copy)]
+pub struct CpuFrame<'a> {
+    pub data: &'a [u8],
+    /// Bytes from the start of one row to the next.
+    pub stride: usize,
+    pub width: u32,
+    pub height: u32,
+    pub layout: PixelLayout,
+}
+
+impl CpuFrame<'_> {
+    /// True if `data` really holds `height` rows of `width` pixels.
+    pub fn is_complete(&self) -> bool {
+        self.width > 0
+            && self.height > 0
+            && self.stride >= self.width as usize * 4
+            && self.data.len() >= self.stride * (self.height as usize - 1) + self.width as usize * 4
     }
 }
 
@@ -349,6 +425,7 @@ pub struct AppSettings {
     pub profile: Profile,
     /// `None` = Auto (AV1 > HEVC > H.264). `Some(Codec::H264)` = compatibility mode.
     pub codec: Option<Codec>,
+    pub encoder_device: EncoderDevice,
     pub capture_cursor: bool,
     pub auto_organize_by_game: bool,
     /// Hide AnL Record window from screen capture (`WDA_EXCLUDEFROMCAPTURE`) ONLY while actively recording.
@@ -376,14 +453,18 @@ pub struct AppSettings {
 
 impl Default for AppSettings {
     fn default() -> Self {
+        // Linux systems without the XDG user folders set up have no "Videos" folder on
+        // record: use ~/Videos then, never a folder relative to wherever the app was started.
         let output_dir = directories::UserDirs::new()
-            .and_then(|u| u.video_dir().map(|p| p.join("AnL Record")))
-            .unwrap_or_else(|| PathBuf::from("recordings"));
+            .and_then(|u| u.video_dir().map(|p| p.to_path_buf()).or_else(|| Some(u.home_dir().join("Videos"))))
+            .map(|p| p.join("AnL Record"))
+            .unwrap_or_else(|| std::env::temp_dir().join("AnL Record"));
         Self {
             output_dir,
             fps: 60,
             profile: Profile::Balanced,
             codec: None,
+            encoder_device: EncoderDevice::Auto,
             capture_cursor: true,
             auto_organize_by_game: true,
             hide_from_capture: false,
@@ -420,6 +501,16 @@ impl AppSettings {
     }
 
     pub fn load(path: &Path) -> Self {
+        let mut s = Self::load_raw(path);
+        // A folder relative to wherever the app was started (an older Linux default) would
+        // scatter recordings around: back to the Videos folder.
+        if s.output_dir.is_relative() {
+            s.output_dir = Self::default().output_dir;
+        }
+        s
+    }
+
+    fn load_raw(path: &Path) -> Self {
         if let Ok(s) = std::fs::read_to_string(path) {
             return match toml::from_str(&s) {
                 Ok(v) => v,
@@ -463,6 +554,8 @@ pub struct RecordConfig {
     pub fps: u32,
     pub profile: Profile,
     pub codec: Option<Codec>,
+    #[serde(default)]
+    pub encoder_device: EncoderDevice,
     pub mode: CaptureMode,
     pub capture_cursor: bool,
     pub auto_organize_by_game: bool,
@@ -485,6 +578,7 @@ impl Default for RecordConfig {
             fps: 60,
             profile: Profile::Balanced,
             codec: None,
+            encoder_device: EncoderDevice::Auto,
             mode: CaptureMode::default(),
             capture_cursor: true,
             auto_organize_by_game: true,
@@ -504,6 +598,7 @@ impl RecordConfig {
             fps: s.fps.clamp(15, 240),
             profile: s.profile,
             codec: s.codec,
+            encoder_device: s.encoder_device,
             mode,
             capture_cursor: s.capture_cursor,
             auto_organize_by_game: s.auto_organize_by_game,
@@ -598,6 +693,38 @@ mod tests {
         assert_eq!((old.language, old.fps), (None, 30));
         assert_eq!(read("language = \"fr\"").language, Some(Lang::Fr));
         assert_eq!(read("fps = 30").language, None);
+    }
+
+    #[test]
+    fn encoder_device_defaults_to_auto() {
+        let read = |s: &str| toml::from_str::<AppSettings>(s).unwrap();
+        assert_eq!(read("fps = 30").encoder_device, super::EncoderDevice::Auto);
+        assert_eq!(read("encoder_device = \"cpu\"").encoder_device, super::EncoderDevice::Cpu);
+        assert_eq!(read("encoder_device = \"gpu\"").encoder_device, super::EncoderDevice::Gpu);
+    }
+
+    #[test]
+    fn auto_moves_to_the_processor_only_when_it_has_room() {
+        use super::SystemLoad;
+        let load = |cpu: f32, cores: u32, gpu: Option<f32>, enc: Option<f32>| SystemLoad {
+            cpu_busy: cpu,
+            logical_cores: cores,
+            gpu_busy: gpu,
+            encoder_busy: enc,
+        };
+        // A quiet graphics card keeps the work.
+        assert!(!load(0.1, 16, Some(0.3), Some(0.0)).prefers_cpu(1920, 1080, 60));
+        // Unknown load keeps the work too.
+        assert!(!load(0.1, 16, None, None).prefers_cpu(1920, 1080, 60));
+        // A full card and an idle 12-thread processor: the processor takes it.
+        assert!(load(0.2, 12, Some(0.97), Some(0.1)).prefers_cpu(1920, 1080, 60));
+        // Another program uses the encoder unit.
+        assert!(load(0.2, 12, Some(0.4), Some(0.9)).prefers_cpu(1920, 1080, 60));
+        // A full card but a busy or small processor: stay on the card.
+        assert!(!load(0.7, 12, Some(0.97), None).prefers_cpu(1920, 1080, 60));
+        assert!(!load(0.1, 4, Some(0.97), None).prefers_cpu(1920, 1080, 60));
+        // A 4-thread processor is enough for 720p30.
+        assert!(load(0.1, 4, Some(0.97), None).prefers_cpu(1280, 720, 30));
     }
 
     #[test]

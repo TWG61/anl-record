@@ -29,6 +29,18 @@ impl Lang {
             _ => None,
         }
     }
+
+    /// A POSIX locale name such as `tr_TR.UTF-8` (Linux `LANG`, `LC_MESSAGES`, `LANGUAGE`).
+    pub fn from_locale(name: &str) -> Option<Lang> {
+        let code: String = name.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+        match code.to_ascii_lowercase().as_str() {
+            "en" => Some(Lang::En),
+            "tr" => Some(Lang::Tr),
+            "es" => Some(Lang::Es),
+            "fr" => Some(Lang::Fr),
+            _ => None,
+        }
+    }
 }
 
 /// For settings files: a language this version does not have counts as not chosen. Anything else
@@ -358,11 +370,47 @@ texts! {
         "No se encontró ningún monitor conectado."
         "Aucun écran connecté n'a été trouvé."
     }
+    ScreenOnOtherGpu {
+        "The screen could not be captured: Windows runs AnL Record on the graphics card, but the screen is connected to the other graphics chip. In Windows Settings > Display > Graphics settings, set AnL Record to \"Power saving\" and start it again."
+        "Ekran alınamadı: Windows AnL Record'u ekran kartında çalıştırıyor ama ekran diğer grafik birimine bağlı. Windows Ayarlar > Ekran > Grafik ayarları'nda AnL Record'u \"Güç tasarrufu\" yapıp uygulamayı yeniden açın."
+        "No se pudo capturar la pantalla: Windows ejecuta AnL Record en la tarjeta gráfica, pero la pantalla está conectada al otro chip gráfico. En Configuración de Windows > Pantalla > Configuración de gráficos, ponga AnL Record en \"Ahorro de energía\" y vuelva a abrirlo."
+        "L'écran n'a pas pu être capturé : Windows exécute AnL Record sur la carte graphique, mais l'écran est relié à l'autre puce graphique. Dans Paramètres Windows > Affichage > Paramètres graphiques, réglez AnL Record sur « Économie d'énergie » puis rouvrez-le."
+    }
     ScreenBlocked {
         "The screen could not be captured (it may be locked, or another app is blocking it)"
         "Ekran alınamadı (kilitli olabilir ya da başka bir uygulama engelliyor)"
         "No se pudo capturar la pantalla (puede estar bloqueada u otra aplicación lo impide)"
         "L'écran n'a pas pu être capturé (il est peut-être verrouillé, ou une autre application l'empêche)"
+    }
+    ShareRefused {
+        "Screen sharing was not allowed, so nothing was recorded. Choose a screen or window in the system window that opens."
+        "Ekran paylaşımına izin verilmedi, bu yüzden kayıt başlamadı. Açılan sistem penceresinden bir ekran ya da pencere seçin."
+        "No se permitió compartir la pantalla, así que no se grabó nada. Elija una pantalla o ventana en la ventana del sistema que se abre."
+        "Le partage d'écran n'a pas été autorisé, rien n'a donc été enregistré. Choisissez un écran ou une fenêtre dans la fenêtre système qui s'ouvre."
+    }
+    ShareFailed {
+        "The screen could not be opened for recording: {0}"
+        "Ekran kayıt için açılamadı: {0}"
+        "No se pudo abrir la pantalla para grabar: {0}"
+        "L'écran n'a pas pu être ouvert pour l'enregistrement : {0}"
+    }
+    NoScreenShare {
+        "This desktop does not offer screen recording to apps. Install the xdg-desktop-portal package for your desktop (for example xdg-desktop-portal-gnome or -kde) and sign in again."
+        "Bu masaüstü uygulamalara ekran kaydı izni vermiyor. Masaüstünüze uygun xdg-desktop-portal paketini kurun (örneğin xdg-desktop-portal-gnome ya da -kde) ve oturumu yeniden açın."
+        "Este escritorio no ofrece la grabación de pantalla a las aplicaciones. Instale el paquete xdg-desktop-portal de su escritorio (por ejemplo xdg-desktop-portal-gnome o -kde) y vuelva a iniciar sesión."
+        "Ce bureau ne propose pas l'enregistrement d'écran aux applications. Installez le paquet xdg-desktop-portal de votre bureau (par exemple xdg-desktop-portal-gnome ou -kde) puis reconnectez-vous."
+    }
+    NoDisplay {
+        "No screen was found to record (neither Wayland nor X11 is running)."
+        "Kaydedilecek ekran bulunamadı (ne Wayland ne X11 çalışıyor)."
+        "No se encontró ninguna pantalla para grabar (no se está ejecutando ni Wayland ni X11)."
+        "Aucun écran à enregistrer n'a été trouvé (ni Wayland ni X11 ne fonctionne)."
+    }
+    HotkeysNeedSettings {
+        "This desktop does not let apps take keys everywhere. Add the shortcuts in the system keyboard settings instead, with the commands \"anl-record --toggle-record\", \"--save-clip\", \"--toggle-pause\" and \"--toggle-mic\"."
+        "Bu masaüstü uygulamaların her yerde tuş yakalamasına izin vermiyor. Kısayolları sistemin klavye ayarlarından ekleyin; komutlar: \"anl-record --toggle-record\", \"--save-clip\", \"--toggle-pause\" ve \"--toggle-mic\"."
+        "Este escritorio no permite que las aplicaciones capturen teclas en todas partes. Añada los atajos en los ajustes de teclado del sistema con los comandos \"anl-record --toggle-record\", \"--save-clip\", \"--toggle-pause\" y \"--toggle-mic\"."
+        "Ce bureau ne permet pas aux applications de capter les touches partout. Ajoutez les raccourcis dans les réglages clavier du système avec les commandes « anl-record --toggle-record », « --save-clip », « --toggle-pause » et « --toggle-mic »."
     }
     WindowGone {
         "The selected window is no longer open."
@@ -556,11 +604,49 @@ texts! {
         "Elija la carpeta para las grabaciones"
         "Choisissez le dossier des enregistrements"
     }
+    NoFolderDialog {
+        "No folder dialog was found. Install xdg-desktop-portal, zenity or kdialog, or type the folder in the settings file."
+        "Klasör seçme penceresi bulunamadı. xdg-desktop-portal, zenity ya da kdialog kurun veya klasörü ayar dosyasına yazın."
+        "No se encontró ningún diálogo de carpetas. Instale xdg-desktop-portal, zenity o kdialog, o escriba la carpeta en el archivo de ajustes."
+        "Aucune fenêtre de choix de dossier n'a été trouvée. Installez xdg-desktop-portal, zenity ou kdialog, ou indiquez le dossier dans le fichier de réglages."
+    }
     AutostartFailed {
         "The startup setting could not be changed: {0}"
         "Açılışta başlatma ayarı değiştirilemedi: {0}"
         "No se pudo cambiar el ajuste de inicio: {0}"
         "Le réglage de démarrage n'a pas pu être modifié : {0}"
+    }
+
+    // ── Problem reports ──
+    ReportTooShort {
+        "Please describe the problem in a few more words."
+        "Lütfen sorunu birkaç kelimeyle daha anlatın."
+        "Describa el problema con algunas palabras más."
+        "Décrivez le problème en quelques mots de plus."
+    }
+    ReportTooMany {
+        "Too many reports in a short time. Please try again in a minute."
+        "Kısa sürede çok fazla rapor gönderildi. Lütfen bir dakika sonra yeniden deneyin."
+        "Demasiados informes en poco tiempo. Vuelva a intentarlo en un minuto."
+        "Trop de rapports en peu de temps. Réessayez dans une minute."
+    }
+    ReportUnknown {
+        "This report was not found."
+        "Bu rapor bulunamadı."
+        "No se encontró este informe."
+        "Ce rapport est introuvable."
+    }
+    ReportOffline {
+        "No connection to the report server. Check the internet connection and try again."
+        "Rapor sunucusuna bağlanılamadı. İnternet bağlantısını denetleyip yeniden deneyin."
+        "No se pudo conectar con el servidor de informes. Compruebe la conexión a internet y vuelva a intentarlo."
+        "Impossible de joindre le serveur de rapports. Vérifiez la connexion internet et réessayez."
+    }
+    ReportFailed {
+        "The report could not be sent. Please try again later."
+        "Rapor gönderilemedi. Lütfen daha sonra yeniden deneyin."
+        "No se pudo enviar el informe. Vuelva a intentarlo más tarde."
+        "Le rapport n'a pas pu être envoyé. Réessayez plus tard."
     }
 
     // ── Updates ──
@@ -648,5 +734,15 @@ mod tests {
         assert_eq!(Lang::from_langid(0x0809), Some(Lang::En)); // United Kingdom
         assert_eq!(Lang::from_langid(0x0407), None); // German
         assert_eq!(Lang::from_langid(2052), None); // Chinese, offered by 0.5.3 only
+    }
+
+    #[test]
+    fn reads_linux_locale_names() {
+        assert_eq!(Lang::from_locale("tr_TR.UTF-8"), Some(Lang::Tr));
+        assert_eq!(Lang::from_locale("es_MX"), Some(Lang::Es));
+        assert_eq!(Lang::from_locale("fr_CA.utf8@euro"), Some(Lang::Fr));
+        assert_eq!(Lang::from_locale("en"), Some(Lang::En));
+        assert_eq!(Lang::from_locale("de_DE.UTF-8"), None);
+        assert_eq!(Lang::from_locale("C"), None);
     }
 }

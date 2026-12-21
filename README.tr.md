@@ -2,9 +2,12 @@
 
 [English](README.md) | **Türkçe**
 
-Windows 10/11 için hafif ekran ve oyun kaydedici. Rust, Tauri 2, Svelte 5 ve FFmpeg ile yazıldı.
+Windows 10/11 ve Linux için hafif ekran ve oyun kaydedici. Rust, Tauri 2, Svelte 5 ve FFmpeg ile yazıldı.
 
-**[Son sürümü indir](https://github.com/TWG61/anl-record/releases/latest)** (`AnL-Record-Setup.exe`)
+**[Son sürümü indir](https://github.com/TWG61/anl-record/releases/latest)**
+
+- Windows: `AnL-Record-Setup.exe`
+- Linux: `AnL-Record-x86_64.AppImage` (her dağıtımda: çalıştırılabilir yapıp açın), `anl-record_amd64.deb` (Ubuntu, Mint, Debian) ya da `anl-record.x86_64.rpm` (Fedora, openSUSE)
 
 Güncel sürüm numarası `Cargo.toml` ve `app\src-tauri\tauri.conf.json` dosyalarındadır (ikisi aynı olmalı).
 
@@ -13,6 +16,9 @@ Güncel sürüm numarası `Cargo.toml` ve `app\src-tauri\tauri.conf.json` dosyal
 - **Kayıt:** Tam ekran, tek pencere ya da seçilen bölge. Tam ekranda görüntü ekran kartında kalır ve orada sıkıştırılır (NVENC, AMF, QuickSync; hiçbiri yoksa işlemci). Pencere kaydı `PrintWindow` kullanır ve daha pahalıdır; oyunlar için tam ekran önerilir.
 - **Ses:** Bilgisayar sesi ve mikrofon birlikte kaydedilir. "Sesleri ayrı kanallara da kaydet" açıksa ilk kanal karışık, sonraki kanallar ayrı ayrıdır. Seçili ses aygıtı takılı değilse Windows varsayılanı kullanılır ve arayüzde uyarı görünür.
 - **Zayıf bilgisayarlar:** "Hafif" ayarı görüntüyü 720p'ye küçültür. 30 FPS ile birlikte ekran kartını en az yoran seçenektir.
+- **Ekran kartı ya da işlemci:** Ayarlar'dan videoyu neyin sıkıştıracağı seçilir: Otomatik (hangisi daha boştaysa), Ekran kartı ya da İşlemci. Ekran kartı olmayan bilgisayarlar işlemciyi kullanır.
+- **Linux:** Özelliklerin hepsi var. Wayland'de masaüstü hangi ekranın ya da pencerenin paylaşılacağını bir kez sorar; X11'de kayıt hemen başlar. Ekran kartı VA-API (AMD, Intel) ya da NVENC (NVIDIA) ile sıkıştırır. Kısayollar X11'de doğrudan, Wayland'de masaüstünün kendi kısayol ayarlarından çalışır.
+- **Hata bildir:** Uygulamadaki bir sayfadan geliştiriciye rapor gönderilir, cevap aynı yerde görünür. Uygulama internete yalnızca bu sayfada ve güncellemeleri denetlerken bağlanır.
 - **Anında Tekrar:** Son 30 saniye, 1 dakika ya da 5 dakika bellekte hazır tutulur, kısayolla kaydedilir. Normal kayıtla aynı kodlayıcıyı paylaşır.
 - **İşaretler:** Kayıt sürerken klip tuşuna basınca o an işaretlenir. Oynatıcı işaretleri zaman çizgisinde ve dakika:saniye düğmeleri olarak gösterir, tıklayınca o ana atlar. Videonun içine bölüm (chapter) olarak yazıldıkları için başka oynatıcılar da gösterebilir.
 - **Çökmeye dayanıklı dosya:** Önce MKV yazılır, kayıt bitince yeniden sıkıştırmadan MP4'e çevrilir.
@@ -39,6 +45,15 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-setup.ps1
 npm --prefix app run dev
 ```
 
+### Linux
+
+Linux paketleri Ubuntu 22.04'te (örneğin WSL'de) derlenir; gerekenleri `scripts/linux/setup.sh` bir kez kurar.
+
+```bash
+bash scripts/linux/build.sh          # AppImage, .deb ve .rpm -> dist/linux/
+bash scripts/linux/build.sh --check  # yalnızca denetim ve testler
+```
+
 ## Yayınlama
 
 Yeni sürüm `scripts\yayinla.ps1` ile hazırlanır ve GitHub'da yayınlanır; kurulu uygulamalar oradan güncellenir. Adımlar: [docs/YAYINLAMA.md](docs/YAYINLAMA.md). Depo adresi ayarlanmadan derlenen sürüm kendini güncelleyemez. Güncelleme penceresini görmek için tarayıcı önizlemesini `?guncelle`, güncelleme sonrası pencereyi görmek için `?yeni` ile açın.
@@ -58,4 +73,4 @@ Windows'un işlemci sayacı bu kadar küçük yükleri 0 gösterebilir. Sürüml
 
 AnL Record [GPL-3.0](LICENSE) ile lisanslıdır: kodu inceleyebilir, kullanabilir ve değiştirebilirsiniz. Değiştirilmiş bir sürümü dağıtırsanız onun kaynak kodunu da aynı lisansla açmanız gerekir.
 
-Kurulum dosyası [FFmpeg](https://ffmpeg.org) kitaplıklarını (LGPL-3.0, sürüm `n8.1.4-3-gdda796fddf`) ayrı DLL dosyaları olarak içerir. FFmpeg'in kaynak kodu: <https://github.com/FFmpeg/FFmpeg>.
+Kurulum dosyası [FFmpeg](https://ffmpeg.org) kitaplıklarını (LGPL-3.0, sürüm `n8.1.4-3-gdda796fddf`) ayrı DLL dosyaları olarak, Linux paketleri ayrı `.so` dosyaları olarak (sürüm `n8.1.4-43-gfc652537fd`) içerir. FFmpeg'in kaynak kodu: <https://github.com/FFmpeg/FFmpeg>.

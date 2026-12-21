@@ -6,9 +6,12 @@ fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let root = manifest.parent().unwrap().parent().unwrap().to_path_buf();
 
-    let ffmpeg = env::var("FFMPEG_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| root.join("third_party").join("ffmpeg"));
+    let linux = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux");
+    let ffmpeg = env::var("FFMPEG_DIR").map(PathBuf::from).unwrap_or_else(|_| {
+        root.join("third_party").join(if linux { "ffmpeg-linux" } else { "ffmpeg" })
+    });
+    // A Linux build checked from Windows reads the Windows copy of the same headers.
+    let ffmpeg = if ffmpeg.join("include").exists() { ffmpeg } else { root.join("third_party").join("ffmpeg") };
     let include = ffmpeg.join("include");
     let lib_msvc = ffmpeg.join("lib-msvc");
     let lib = if lib_msvc.join("avcodec.lib").exists() {
@@ -32,20 +35,33 @@ fn main() {
     }
 
     println!("cargo:rustc-link-search=native={}", lib.display());
-    for l in ["avcodec", "avformat", "avutil"] {
+    let libs: &[&str] = if linux {
+        &["avcodec", "avformat", "avutil", "swscale"]
+    } else {
+        &["avcodec", "avformat", "avutil"]
+    };
+    for l in libs {
         println!("cargo:rustc-link-lib=dylib={l}");
     }
     println!("cargo:rerun-if-changed=wrapper.h");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=FFMPEG_DIR");
 
-    let bindings = bindgen::Builder::default()
+    let mut builder = bindgen::Builder::default();
+    if linux {
+        builder = builder.clang_arg("-DANL_LINUX");
+        if cfg!(windows) {
+            // Only a type check (no Linux system headers here): same 64-bit layout.
+            builder = builder.clang_arg("--target=x86_64-pc-windows-msvc");
+        }
+    }
+    let bindings = builder
         .header(manifest.join("wrapper.h").to_string_lossy())
         .clang_arg(format!("-I{}", manifest.join("stub").display()))
         .clang_arg(format!("-I{}", include.display()))
-        .allowlist_function("(av|avcodec|avformat|avio|avutil)_.*")
-        .allowlist_type("(AV|ff_).*")
-        .allowlist_var("(AV|FF|LIBAV).*")
+        .allowlist_function("(av|avcodec|avformat|avio|avutil|sws)_.*")
+        .allowlist_type("(AV|ff_|Sws).*")
+        .allowlist_var("(AV|FF|LIBAV|SWS).*")
         .default_enum_style(bindgen::EnumVariation::Consts)
         .prepend_enum_name(false)
         .derive_default(true)
@@ -63,8 +79,10 @@ fn main() {
         .ancestors()
         .find(|p| p.file_name().map(|n| n == profile.as_str()).unwrap_or(false))
     {
-        copy_dlls(&bin, profile_dir);
-        copy_dlls(&bin, &profile_dir.join("deps"));
+        if !linux {
+            copy_dlls(&bin, profile_dir);
+            copy_dlls(&bin, &profile_dir.join("deps"));
+        }
     }
 }
 

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "anl-record",
+  "app": {
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": { "allow": ["**"], "requireLiteralLeadingDot": false }
+      }
+    }
+  },
+  "bundle": {
+    "targets": ["appimage", "deb", "rpm"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png"],
+    "category": "Video",
+    "shortDescription": "Light screen and game recorder",
+    "longDescription": "Records the screen, a window or an area with sound, keeps an instant replay in memory and saves it with a key. Uses the graphics card (NVENC, VA-API) or the processor.",
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true,
+        "files": {
+          "/usr/lib/anl-record/libavcodec.so.62": "../../third_party/ffmpeg-linux/lib/libavcodec.so.62",
+          "/usr/lib/anl-record/libavformat.so.62": "../../third_party/ffmpeg-linux/lib/libavformat.so.62",
+          "/usr/lib/anl-record/libavutil.so.60": "../../third_party/ffmpeg-linux/lib/libavutil.so.60",
+          "/usr/lib/anl-record/libswscale.so.9": "../../third_party/ffmpeg-linux/lib/libswscale.so.9",
+          "/usr/lib/anl-record/libswresample.so.6": "../../third_party/ffmpeg-linux/lib/libswresample.so.6"
+        }
+      },
+      "deb": {
+        "desktopTemplate": "linux/anl-record.desktop",
+        "depends": ["libayatana-appindicator3-1 | libappindicator3-1", "libpulse0"],
+        "recommends": ["xdg-desktop-portal", "libpipewire-0.3-0", "gstreamer1.0-plugins-good", "gstreamer1.0-libav"],
+        "files": {
+          "/usr/lib/anl-record/libavcodec.so.62": "../../third_party/ffmpeg-linux/lib/libavcodec.so.62",
+          "/usr/lib/anl-record/libavformat.so.62": "../../third_party/ffmpeg-linux/lib/libavformat.so.62",
+          "/usr/lib/anl-record/libavutil.so.60": "../../third_party/ffmpeg-linux/lib/libavutil.so.60",
+          "/usr/lib/anl-record/libswscale.so.9": "../../third_party/ffmpeg-linux/lib/libswscale.so.9",
+          "/usr/lib/anl-record/libswresample.so.6": "../../third_party/ffmpeg-linux/lib/libswresample.so.6"
+        }
+      },
+      "rpm": {
+        "desktopTemplate": "linux/anl-record.desktop",
+        "depends": ["libayatana-appindicator-gtk3", "pulseaudio-libs"],
+        "recommends": ["xdg-desktop-portal", "pipewire-libs", "gstreamer1-plugins-good", "gstreamer1-plugin-libav"],
+        "files": {
+          "/usr/lib/anl-record/libavcodec.so.62": "../../third_party/ffmpeg-linux/lib/libavcodec.so.62",
+          "/usr/lib/anl-record/libavformat.so.62": "../../third_party/ffmpeg-linux/lib/libavformat.so.62",
+          "/usr/lib/anl-record/libavutil.so.60": "../../third_party/ffmpeg-linux/lib/libavutil.so.60",
+          "/usr/lib/anl-record/libswscale.so.9": "../../third_party/ffmpeg-linux/lib/libswscale.so.9",
+          "/usr/lib/anl-record/libswresample.so.6": "../../third_party/ffmpeg-linux/lib/libswresample.so.6"
+        }
+      }
+    }
+  }
+}

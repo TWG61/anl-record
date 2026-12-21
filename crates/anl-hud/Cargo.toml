@@ -3,7 +3,10 @@ name = "anl-hud"
 version.workspace = true
 edition.workspace = true
 
-[dependencies]
-anl-core = { path = "../anl-core" }
+[target.'cfg(windows)'.dependencies]
 windows = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { workspace = true }
 log = { workspace = true }
+futures-lite = { workspace = true }
