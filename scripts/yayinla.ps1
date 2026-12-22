@@ -97,6 +97,8 @@ $page = @(
     "Already installed? Use the update button in the app. New here? Windows: **AnL-Record-Setup.exe**. Linux: **AnL-Record-x86_64.AppImage** (any distribution), **anl-record_amd64.deb** (Ubuntu, Mint, Debian) or **anl-record.x86_64.rpm** (Fedora, openSUSE).",
     "Zaten kuruluysa uygulamadaki güncelleme düğmesine basın. İlk kez kuracaksanız Windows için **AnL-Record-Setup.exe**, Linux için **AnL-Record-x86_64.AppImage** (her dağıtım), **anl-record_amd64.deb** (Ubuntu, Mint, Debian) ya da **anl-record.x86_64.rpm** (Fedora, openSUSE) dosyasını indirin."
 ) -join "`n`n"
+# Sessiz sürümde GitHub sayfasında da yalnızca kısa not durur.
+if ($notes.quiet) { $page = (@($notes.en) + @($notes.tr)) -join "`n`n" }
 [IO.File]::WriteAllText("$out\notlar.md", $page + "`n", $utf8)
 
 $manifest = [ordered]@{
@@ -111,6 +113,8 @@ $manifest = [ordered]@{
     }
 }
 foreach ($k in $linux.Keys) { $manifest.platforms[$k] = $linux[$k] }
+# Sessiz sürüm: uygulamada pencere açılmaz, yalnızca sağ üstteki güncelleme düğmesi görünür.
+if ($notes.quiet) { $manifest.quiet = $true }
 [IO.File]::WriteAllText("$out\latest.json", ($manifest | ConvertTo-Json -Depth 5), $utf8)
 
 Write-Host "`nHazır: $out" -ForegroundColor Green

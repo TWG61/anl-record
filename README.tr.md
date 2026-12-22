@@ -4,7 +4,7 @@
 
 Windows 10/11 ve Linux için hafif ekran ve oyun kaydedici. Rust, Tauri 2, Svelte 5 ve FFmpeg ile yazıldı.
 
-**[Son sürümü indir](https://github.com/TWG61/anl-record/releases/latest)**
+**[Son sürümü indir](https://github.com/anl61/anl-record/releases/latest)**
 
 - Windows: `AnL-Record-Setup.exe`
 - Linux: `AnL-Record-x86_64.AppImage` (her dağıtımda: çalıştırılabilir yapıp açın), `anl-record_amd64.deb` (Ubuntu, Mint, Debian) ya da `anl-record.x86_64.rpm` (Fedora, openSUSE)
@@ -18,7 +18,7 @@ Güncel sürüm numarası `Cargo.toml` ve `app\src-tauri\tauri.conf.json` dosyal
 - **Zayıf bilgisayarlar:** "Hafif" ayarı görüntüyü 720p'ye küçültür. 30 FPS ile birlikte ekran kartını en az yoran seçenektir.
 - **Ekran kartı ya da işlemci:** Ayarlar'dan videoyu neyin sıkıştıracağı seçilir: Otomatik (hangisi daha boştaysa), Ekran kartı ya da İşlemci. Ekran kartı olmayan bilgisayarlar işlemciyi kullanır.
 - **Linux:** Özelliklerin hepsi var. Wayland'de masaüstü hangi ekranın ya da pencerenin paylaşılacağını bir kez sorar; X11'de kayıt hemen başlar. Ekran kartı VA-API (AMD, Intel) ya da NVENC (NVIDIA) ile sıkıştırır. Kısayollar X11'de doğrudan, Wayland'de masaüstünün kendi kısayol ayarlarından çalışır.
-- **Hata bildir:** Uygulamadaki bir sayfadan geliştiriciye rapor gönderilir, cevap aynı yerde görünür. Uygulama internete yalnızca bu sayfada ve güncellemeleri denetlerken bağlanır.
+- **Destek:** E-posta adresimiz Ayarlar'ın en altında yazar. Uygulama internete yalnızca güncellemeleri denetlemek için bağlanır.
 - **Anında Tekrar:** Son 30 saniye, 1 dakika ya da 5 dakika bellekte hazır tutulur, kısayolla kaydedilir. Normal kayıtla aynı kodlayıcıyı paylaşır.
 - **İşaretler:** Kayıt sürerken klip tuşuna basınca o an işaretlenir. Oynatıcı işaretleri zaman çizgisinde ve dakika:saniye düğmeleri olarak gösterir, tıklayınca o ana atlar. Videonun içine bölüm (chapter) olarak yazıldıkları için başka oynatıcılar da gösterebilir.
 - **Çökmeye dayanıklı dosya:** Önce MKV yazılır, kayıt bitince yeniden sıkıştırmadan MP4'e çevrilir.

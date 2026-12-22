@@ -29,7 +29,6 @@
   import ReplayView from "./lib/ReplayView.svelte";
   import GalleryView from "./lib/GalleryView.svelte";
   import SettingsView from "./lib/SettingsView.svelte";
-  import ReportView from "./lib/ReportView.svelte";
   import WindowPickerModal from "./lib/WindowPickerModal.svelte";
   import AudioMixerPanel from "./lib/AudioMixerPanel.svelte";
   import VideoPlayerModal from "./lib/VideoPlayerModal.svelte";
@@ -681,8 +680,6 @@
         />
       {:else if view === "settings" && settings}
         <SettingsView {settings} {sys} {hotkeyWarnings} onSave={saveSettings} onPickFolder={pickFolder} onCheckUpdate={() => checkUpdate(true)} onError={(e) => showToast(e, "err")} />
-      {:else if view === "report"}
-          <ReportView onError={(e) => showToast(e, "err")} />
       {/if}
     </main>
   </div>

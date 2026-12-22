@@ -130,34 +130,6 @@ fn plain(p: &Path) -> String {
     p.display().to_string().trim_start_matches("\\\\?\\").to_string()
 }
 
-/// "Windows 10 22H2 (19045)", for problem reports.
-pub fn os_name() -> String {
-    use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
-    let read = |name: windows::core::PCWSTR| {
-        let mut buf = [0u16; 64];
-        let mut size = std::mem::size_of_val(&buf) as u32;
-        unsafe {
-            RegGetValueW(
-                HKEY_LOCAL_MACHINE,
-                w!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"),
-                name,
-                RRF_RT_REG_SZ,
-                None,
-                Some(buf.as_mut_ptr().cast()),
-                Some(&mut size),
-            )
-        }
-        .ok()
-        .ok()
-        .map(|_| String::from_utf16_lossy(&buf).trim_end_matches('\0').to_string())
-        .unwrap_or_default()
-    };
-    let build = read(w!("CurrentBuild"));
-    // Windows 11 still calls itself "Windows 10" in ProductName.
-    let major = if build.parse::<u32>().unwrap_or(0) >= 22000 { "Windows 11" } else { "Windows 10" };
-    format!("{major} {} ({build})", read(w!("DisplayVersion")))
-}
-
 /// Opens the folder of `file` in Explorer with the file selected.
 pub fn reveal(file: &Path) -> Result<(), String> {
     std::process::Command::new("explorer")

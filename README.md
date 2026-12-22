@@ -4,7 +4,7 @@
 
 A light screen and game recorder for Windows 10/11 and Linux, written in Rust, Tauri 2, Svelte 5 and FFmpeg.
 
-**[Download the latest version](https://github.com/TWG61/anl-record/releases/latest)**
+**[Download the latest version](https://github.com/anl61/anl-record/releases/latest)**
 
 - Windows: `AnL-Record-Setup.exe`
 - Linux: `AnL-Record-x86_64.AppImage` (any distribution: make it executable and open it), `anl-record_amd64.deb` (Ubuntu, Mint, Debian) or `anl-record.x86_64.rpm` (Fedora, openSUSE)
@@ -16,7 +16,7 @@ A light screen and game recorder for Windows 10/11 and Linux, written in Rust, T
 - **Weak PCs:** The "Light" setting scales the picture down to 720p. Together with 30 FPS it puts the least load on the graphics card.
 - **Graphics card or processor:** In the settings you choose what compresses the video: Automatic (whichever is less busy), Graphics card or Processor. Computers without a graphics card use the processor.
 - **Linux:** The same features. On Wayland the desktop asks once which screen or window to share; on X11 recording starts right away. The graphics card compresses through VA-API (AMD, Intel) or NVENC (NVIDIA). Shortcuts work on X11 and, on Wayland, through the desktop's own shortcut settings.
-- **Report a problem:** A page in the app sends a report to the developer and shows the answer. The app goes online only on that page and when it checks for updates.
+- **Support:** Our email address is at the bottom of the settings. The app goes online only to check for updates.
 - **Instant replay:** Keeps the last 30 seconds, 1 minute or 5 minutes in memory and saves them with a shortcut. It shares the encoder with normal recording.
 - **Marks:** Press the clip key during a recording to mark that moment. The player shows the marks on the timeline and as minute:second buttons; one click jumps there. They are stored in the video as chapters, so other players can show them too.
 - **Crash-safe files:** Recordings are written as MKV first and converted to MP4 at the end without compressing again.

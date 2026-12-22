@@ -618,36 +618,6 @@ texts! {
     }
 
     // ── Problem reports ──
-    ReportTooShort {
-        "Please describe the problem in a few more words."
-        "Lütfen sorunu birkaç kelimeyle daha anlatın."
-        "Describa el problema con algunas palabras más."
-        "Décrivez le problème en quelques mots de plus."
-    }
-    ReportTooMany {
-        "Too many reports in a short time. Please try again in a few minutes."
-        "Kısa sürede çok fazla rapor gönderildi. Lütfen birkaç dakika sonra yeniden deneyin."
-        "Demasiados informes en poco tiempo. Vuelva a intentarlo en unos minutos."
-        "Trop de rapports en peu de temps. Réessayez dans quelques minutes."
-    }
-    ReportUnknown {
-        "This report was not found."
-        "Bu rapor bulunamadı."
-        "No se encontró este informe."
-        "Ce rapport est introuvable."
-    }
-    ReportOffline {
-        "Discord, where reports are sent, could not be reached. Check the internet connection; where Discord is blocked, turn on a VPN and try again."
-        "Raporların gittiği Discord'a bağlanılamadı. İnternet bağlantısını denetleyin; Discord'un kapalı olduğu yerlerde VPN açıp yeniden deneyin."
-        "No se pudo conectar con Discord, adonde se envían los informes. Compruebe la conexión a internet; donde Discord esté bloqueado, active una VPN y vuelva a intentarlo."
-        "Impossible de joindre Discord, où les rapports sont envoyés. Vérifiez la connexion internet ; là où Discord est bloqué, activez un VPN et réessayez."
-    }
-    ReportFailed {
-        "The report could not be sent. Please try again later."
-        "Rapor gönderilemedi. Lütfen daha sonra yeniden deneyin."
-        "No se pudo enviar el informe. Vuelva a intentarlo más tarde."
-        "Le rapport n'a pas pu être envoyé. Réessayez plus tard."
-    }
 
     // ── Updates ──
     UpdateNoAddress {

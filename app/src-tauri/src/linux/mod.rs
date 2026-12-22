@@ -131,19 +131,6 @@ pub fn fullscreen_app_active() -> bool {
 /// Linux has no way to leave one window out of screen capture.
 pub fn hide_from_capture(_win: &WebviewWindow, _hide: bool) {}
 
-/// "Ubuntu 24.04.1 LTS, Wayland, GNOME", for problem reports.
-pub fn os_name() -> String {
-    let release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
-    let distro = release
-        .lines()
-        .find_map(|l| l.strip_prefix("PRETTY_NAME="))
-        .map(|v| v.trim_matches('"').to_string())
-        .unwrap_or_else(|| "Linux".into());
-    let session = format!("{:?}", anl_capture::session());
-    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    [distro, session, desktop].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ")
-}
-
 // ─────────────────────────── Files and links ───────────────────────────
 
 /// A program started from the app, without what the AppImage set up for its own libraries

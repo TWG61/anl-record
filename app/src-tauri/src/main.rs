@@ -1,6 +1,5 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-mod report;
 mod tray;
 mod update;
 
@@ -1284,11 +1283,6 @@ fn main() {
             update::postpone_update,
             update::whats_new,
             update::open_release,
-            report::send_report,
-            report::my_reports,
-            report::report_server_state,
-            report::report_state,
-            report::cancel_report,
         ])
         .on_window_event(|window, event| {
             if window.label() != "main" {

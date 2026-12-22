@@ -26,10 +26,6 @@ anl-hotkeys = { path = "../../crates/anl-hotkeys" }
 anl-hud = { path = "../../crates/anl-hud" }
 anl-library = { path = "../../crates/anl-library" }
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls"] }
-# The same HTTP client and TLS as the updater, for problem reports.
-base64 = "0.23"
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "system-proxy"] }
-rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true }

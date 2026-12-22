@@ -355,6 +355,9 @@
       <span class="num">{t("version", version)}</span>
       <button class="btn" onclick={onCheckUpdate}>{t("checkUpdates")}</button>
     </div>
+    <div class="row">
+      <span class="select-text">{t("supportLine", "tahaanilts@gmail.com")}</span>
+    </div>
   </div>
 </section>
 

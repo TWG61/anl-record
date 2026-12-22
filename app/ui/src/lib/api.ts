@@ -77,17 +77,6 @@ export interface WindowInfo {
   thumbnail: string | null;
   icon: string | null;
 }
-/** Bu bilgisayardan gönderilmiş bir hata raporu. */
-export interface SentReport {
-  /** Kısa kod, örneğin "K7Q2MZ". */
-  id: string;
-  sent_at: number;
-  excerpt: string;
-}
-export interface ReportState {
-  status: "open" | "closed" | "cancelled";
-  replies: { at: string; text: string }[];
-}
 export interface PickedRegion {
   monitor: number;
   x: number;
@@ -413,16 +402,6 @@ async function mockInvoke(cmd: string, args?: any): Promise<any> {
     case "set_audio_toggle":
       (mockSettings.audio as any)[args.args.target] = args.args.value;
       return mockInvoke("audio_levels");
-    case "send_report":
-      return { id: "K7Q2MZ", sent_at: Math.floor(Date.now() / 1000), excerpt: String(args?.message ?? "").slice(0, 80) };
-    case "report_server_state":
-      return "online";
-    case "my_reports":
-      return [{ id: "B4XN8D", sent_at: Math.floor(Date.now() / 1000) - 86400, excerpt: "Anında tekrar açıkken kayıt başlamıyor" }];
-    case "report_state":
-      return { status: "open", replies: [{ at: new Date().toISOString(), text: "Teşekkürler, bir sonraki sürümde düzeltildi." }] };
-    case "cancel_report":
-      return { status: "cancelled", replies: [] };
     case "pick_capture_region":
       return { monitor: 0, x: 160, y: 90, width: 1280, height: 720 };
     case "start_recording":
@@ -559,11 +538,6 @@ export const api = {
     invoke<ProfileInfo[]>("get_profiles", { monitor, fps, codec }),
   listWindows: (withPreviews = true) => invoke<WindowInfo[]>("list_windows", { withPreviews }),
   pickRegion: () => invoke<PickedRegion | null>("pick_capture_region"),
-  sendReport: (message: string, withSystem: boolean) => invoke<SentReport>("send_report", { message, withSystem }),
-  myReports: () => invoke<SentReport[]>("my_reports"),
-  reportServerState: () => invoke<"online" | "offline" | "closed" | "blocked">("report_server_state"),
-  reportState: (id: string) => invoke<ReportState>("report_state", { id }),
-  cancelReport: (id: string) => invoke<ReportState>("cancel_report", { id }),
   /** Linux bölge seçme penceresinden: sürüklenen alan (ekran pikseli) ya da vazgeçildiyse null. */
   regionPicked: (area: { x: number; y: number; width: number; height: number } | null) =>
     invoke<void>("region_picked", { area }),

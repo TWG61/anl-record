@@ -6,7 +6,7 @@
 
 use crate::AppState;
 use anl_core::i18n::{tr, Text};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -17,7 +17,7 @@ use tauri_plugin_updater::{Error, Update, UpdaterExt};
 /// The window is recreated after every recording; do not ask the server each time.
 const ASK_AGAIN_AFTER: Duration = Duration::from_secs(3 * 60 * 60);
 
-const RELEASES: &str = "https://github.com/TWG61/anl-record/releases";
+const RELEASES: &str = "https://github.com/anl61/anl-record/releases";
 
 /// What is new in this version, written for its release (`scripts/yayinla.ps1` publishes the same file).
 const OWN_NOTES: &str =
@@ -25,6 +25,20 @@ const OWN_NOTES: &str =
 
 /// Language ("en", "tr", ...) to the list of changes.
 type Notes = HashMap<String, Vec<String>>;
+
+/// The release file: the notes, and whether the version is announced at all.
+#[derive(Default, Deserialize)]
+struct Release {
+    /// A quiet version opens no window: not when it is found, not after it is installed.
+    #[serde(default)]
+    quiet: bool,
+    #[serde(flatten)]
+    notes: Notes,
+}
+
+fn own_release() -> Release {
+    serde_json::from_str(OWN_NOTES).unwrap_or_default()
+}
 
 #[derive(Default)]
 pub struct UpdateState {
@@ -101,8 +115,9 @@ pub async fn check_update(app: AppHandle, force: bool) -> Result<Option<UpdateIn
         let st = app.state::<AppState>();
         let skipped = st.settings.lock().unwrap().skipped_update.as_ref() == Some(&u.version);
         let later = state.later.lock().unwrap().as_ref() == Some(&u.version);
+        let quiet = u.raw_json.get("quiet").and_then(|q| q.as_bool()).unwrap_or(false);
         UpdateInfo {
-            ask: force || !(skipped || later || st.snapshot().recording),
+            ask: force || !(quiet || skipped || later || st.snapshot().recording),
             notes: u.raw_json.get("notes_i18n").cloned().and_then(|n| serde_json::from_value(n).ok()).unwrap_or_default(),
             version: u.version,
         }
@@ -117,10 +132,9 @@ pub fn postpone_update(state: tauri::State<UpdateState>, version: String) {
 /// Once, on the first start after an update: what the new version brings.
 #[tauri::command]
 pub fn whats_new(state: tauri::State<AppState>) -> Option<WhatsNew> {
-    state.just_updated.swap(false, Ordering::Relaxed).then(|| WhatsNew {
-        version: env!("CARGO_PKG_VERSION"),
-        notes: serde_json::from_str(OWN_NOTES).unwrap_or_default(),
-    })
+    let own = own_release();
+    (state.just_updated.swap(false, Ordering::Relaxed) && !own.quiet)
+        .then(|| WhatsNew { version: env!("CARGO_PKG_VERSION"), notes: own.notes })
 }
 
 /// Shows the page of a version on GitHub in the browser.
@@ -213,11 +227,18 @@ mod tests {
 
     #[test]
     fn own_notes_exist_in_every_language() {
-        let notes: Notes = serde_json::from_str(OWN_NOTES).unwrap();
+        let notes = serde_json::from_str::<Release>(OWN_NOTES).unwrap().notes;
         for l in anl_core::i18n::Lang::ALL {
             let key = serde_json::to_value(l).unwrap().as_str().unwrap().to_string();
             assert!(notes.get(&key).is_some_and(|n| !n.is_empty() && n.iter().all(|s| !s.trim().is_empty())), "{key}");
         }
+    }
+
+    #[test]
+    fn quiet_is_read_from_the_release_file() {
+        let r: Release = serde_json::from_str(r#"{"quiet": true, "en": ["x"]}"#).unwrap();
+        assert!(r.quiet && r.notes.len() == 1 && r.notes["en"] == ["x"]);
+        assert!(!serde_json::from_str::<Release>(r#"{"en": ["x"]}"#).unwrap().quiet);
     }
 
     #[test]

@@ -14,7 +14,7 @@ Kayıt sürerken güncelleme yapılmaz.
 2. İlk sürümü hazırlarken depo adresini verin:
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .\scripts\yayinla.ps1 -Surum 0.5.1 -Depo TWG61/anl-record
+   powershell -ExecutionPolicy Bypass -File .\scripts\yayinla.ps1 -Surum 0.5.1 -Depo anl61/anl-record
    ```
 
 3. Linux paketleri için WSL'de Ubuntu 22.04 kurun ve içinde bir kez `sudo bash scripts/linux/setup.sh <kullanıcı>` çalıştırın; `~/proj` proje klasörünü göstermeli. Yalnızca Windows sürümü için betiğe `-LinuxYok` verin.
@@ -24,7 +24,7 @@ Kayıt sürerken güncelleme yapılmaz.
 
 ## Her yeni sürümde
 
-1. Önceki sürümün dosyasını `docs\surumler\0.6.0.json` gibi yeni sürümün adıyla kopyalayın ve yenilikleri dört dilde yazın (`en`, `tr`, `es`, `fr`). Güncelleme penceresi, güncelleme sonrası pencere ve GitHub sayfası bu metni kullanır. Dosya yoksa ya da bir dil boşsa sürüm hazırlanmaz.
+1. Önceki sürümün dosyasını `docs\surumler\0.6.0.json` gibi yeni sürümün adıyla kopyalayın ve yenilikleri dört dilde yazın (`en`, `tr`, `es`, `fr`). Güncelleme penceresi, güncelleme sonrası pencere ve GitHub sayfası bu metni kullanır. Dosya yoksa ya da bir dil boşsa sürüm hazırlanmaz. Küçük bir sürümü duyurmadan göndermek için dosyanın başına `"quiet": true,` ekleyin: 0.6.2 ve sonrasında pencere açılmaz, yalnızca sağ üstteki düğme görünür.
 2. Hazırlayın (sürüm numarası öncekinden büyük olmalı, dosyalardaki numarayı betik kendisi değiştirir):
 
    ```powershell
@@ -37,12 +37,12 @@ Kayıt sürerken güncelleme yapılmaz.
 4. Sürümü dosyalarıyla birlikte yayınlayın ([GitHub CLI](https://cli.github.com) gerekir):
 
    ```powershell
-   gh release create v0.6.0 dist\yayin\v0.6.0\AnL-Record-Setup.exe dist\yayin\v0.6.0\AnL-Record-x86_64.AppImage dist\yayin\v0.6.0\anl-record_amd64.deb dist\yayin\v0.6.0\anl-record.x86_64.rpm dist\yayin\v0.6.0\latest.json --repo TWG61/anl-record --title "AnL Record 0.6.0" --notes-file dist\yayin\v0.6.0\notlar.md
+   gh release create v0.6.0 dist\yayin\v0.6.0\AnL-Record-Setup.exe dist\yayin\v0.6.0\AnL-Record-x86_64.AppImage dist\yayin\v0.6.0\anl-record_amd64.deb dist\yayin\v0.6.0\anl-record.x86_64.rpm dist\yayin\v0.6.0\latest.json --repo anl61/anl-record --title "AnL Record 0.6.0" --notes-file dist\yayin\v0.6.0\notlar.md
    ```
 
 ### Tarayıcıdan yayınlamak isterseniz
 
-1. `https://github.com/TWG61/anl-record/releases/new` sayfasını açın, etiket (tag) olarak `v0.6.0` yazın, açıklamaya `notlar.md` dosyasının içeriğini yapıştırın.
+1. `https://github.com/anl61/anl-record/releases/new` sayfasını açın, etiket (tag) olarak `v0.6.0` yazın, açıklamaya `notlar.md` dosyasının içeriğini yapıştırın.
 2. `dist\yayin\v0.6.0` klasöründeki `notlar.md` dışındaki **beş** dosyayı "Attach binaries" kutusuna sürükleyin. Adlarını değiştirmeyin.
 3. Beş dosya da listede boyutuyla görünmeden **Publish release** düğmesine basmayın.
 
@@ -53,16 +53,6 @@ Kayıt sürerken güncelleme yapılmaz.
 - Linux'ta AppImage kendini günceller; .deb ve .rpm kurulumlarında güncelleme yönetici şifresini sorar.
 - İlk kurulumda Windows "bilinmeyen yayıncı" uyarısı gösterebilir. Bunu kaldırmak ücretli bir kod imzalama sertifikası ister; uygulama içindeki güncellemeler bundan ayrıdır.
 
-## Hata raporları
+## Destek adresi
 
-Uygulamadaki "Hata bildir" sayfası raporları Discord kanalınıza gönderir. Kanalın webhook adresi `docs\rapor.txt` dosyasındadır (tersten yazılıp base64 yapılmış hâliyle); uygulama onu GitHub'daki depodan okur. Adres değişirse yalnızca bu dosyayı değiştirip GitHub'a gönderin, yeni sürüm gerekmez.
-
-- **Çözüldü:** Discord'da rapor mesajına ✅ tepkisi ekleyin; gönderen kişi "Çözüldü" görür.
-- **Cevap yazmak:** Mesaja sağ tıklayın > "Mesaj Bağlantısını Kopyala", sonra:
-
-  ```powershell
-  powershell -ExecutionPolicy Bypass -File .\scripts\cevapla.ps1 -Mesaj "<bağlantı>" -Cevap "Düzeltildi, güncelleyin."
-  ```
-
-- **Silmek:** Mesajı Discord'da silerseniz rapor gönderenin uygulamasında "Çözüldü" görünür.
-- Webhook adresi herkese açıktır. Bulan biri kanala mesaj atabilir, mesaj numarasını bildiği raporu okuyup değiştirebilir ya da webhook'u silebilir; diğer kanallara ve hesabınıza erişemez. Bu yüzden yalnızca raporlar için ayrı bir sunucu kullanın. Sorun olursa Discord'da webhook'u silip yenisini açın ve `docs\rapor.txt` dosyasını güncelleyin; önceki raporların durumu uygulamada artık izlenemez.
+Ayarlar'ın en altında görünen e-posta adresi `app\ui\src\lib\SettingsView.svelte` dosyasındaki `supportLine` satırındadır.
