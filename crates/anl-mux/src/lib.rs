@@ -209,21 +209,8 @@ impl MkvWriter {
 
     /// Stores the marked moments (seconds, in order) as chapters. MKV accepts them until the file is closed.
     pub fn set_marks(&mut self, marks: &[f64], duration_secs: f64) {
-        let ms = |secs: f64| (secs * 1000.0).round() as i64;
-        // Other players expect the first chapter to begin with the video.
-        let starts: Vec<i64> = std::iter::once(0).chain(marks.iter().map(|m| ms(*m))).collect();
-        if self.finished || marks.is_empty() {
-            return;
-        }
-        for (i, start) in starts.iter().enumerate() {
-            let end = starts.get(i + 1).copied().unwrap_or(ms(duration_secs));
-            let title = if i == 0 { tr(Text::ChapterStart).to_string() } else { fill(Text::ChapterMark, &[&i]) };
-            unsafe {
-                let ch = ff::add_chapter(self.fmt, ff::rational(1, 1000), *start, end);
-                if let (false, Ok(k), Ok(v)) = (ch.is_null(), CString::new("title"), CString::new(title)) {
-                    ff::av_dict_set(&mut (*ch).metadata, k.as_ptr(), v.as_ptr(), 0);
-                }
-            }
+        if !self.finished {
+            unsafe { write_marks(self.fmt, marks, duration_secs) };
         }
     }
 
@@ -255,6 +242,27 @@ impl Drop for MkvWriter {
     }
 }
 
+/// Gives an output file chapters for the marked moments (seconds, in order). MP4 needs them before its header.
+///
+/// # Safety
+/// `ctx` must be a valid output context.
+pub unsafe fn write_marks(ctx: *mut ff::AVFormatContext, marks: &[f64], duration_secs: f64) {
+    if marks.is_empty() {
+        return;
+    }
+    let ms = |secs: f64| (secs * 1000.0).round() as i64;
+    // Other players expect the first chapter to begin with the video.
+    let starts: Vec<i64> = std::iter::once(0).chain(marks.iter().map(|m| ms(*m))).collect();
+    for (i, start) in starts.iter().enumerate() {
+        let end = starts.get(i + 1).copied().unwrap_or(ms(duration_secs));
+        let title = if i == 0 { tr(Text::ChapterStart).to_string() } else { fill(Text::ChapterMark, &[&i]) };
+        let ch = ff::add_chapter(ctx, ff::rational(1, 1000), *start, end);
+        if let (false, Ok(k), Ok(v)) = (ch.is_null(), CString::new("title"), CString::new(title)) {
+            ff::av_dict_set(&mut (*ch).metadata, k.as_ptr(), v.as_ptr(), 0);
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct RemuxReport {
     pub packets_in: u64,
@@ -265,6 +273,11 @@ pub struct RemuxReport {
 /// Lossless stream-copy remux (`-c copy -movflags +faststart`) preserving all
 /// video and Opus audio tracks (including track titles and `hvc1` tag) and the marked moments.
 pub fn remux_to_mp4(src: &Path, dst: &Path) -> Result<RemuxReport> {
+    remux_to_mp4_watched(src, dst, &mut |_| true)
+}
+
+/// The same; `watch` hears how many bytes of the original are done and stops the work with `false`.
+pub fn remux_to_mp4_watched(src: &Path, dst: &Path, watch: &mut dyn FnMut(i64) -> bool) -> Result<RemuxReport> {
     unsafe {
         let csrc = cpath(src)?;
         let cdst = cpath(dst)?;
@@ -341,12 +354,19 @@ pub fn remux_to_mp4(src: &Path, dst: &Path) -> Result<RemuxReport> {
         let (mut pin, mut pout) = (0u64, 0u64);
         let mut last_ts_secs = 0.0f64;
         let mut last_dts: Vec<Option<i64>> = vec![None; next as usize];
+        let mut stopped = false;
+        let mut read_to = 0i64;
         loop {
+            if pin % 256 == 0 && !watch(read_to) {
+                stopped = true;
+                break;
+            }
             let r = ff::av_read_frame(ifmt, pkt);
             if r < 0 {
                 break;
             }
             pin += 1;
+            read_to = read_to.max((*pkt).pos);
             let si = (*pkt).stream_index as usize;
             if si >= n || map[si] < 0 {
                 ff::av_packet_unref(pkt);
@@ -396,6 +416,9 @@ pub fn remux_to_mp4(src: &Path, dst: &Path) -> Result<RemuxReport> {
         ff::avio_closep(&mut (*ofmt).pb);
         ff::avformat_free_context(ofmt);
         drop(guard_in);
+        if stopped {
+            return Err(Error::msg("stopped"));
+        }
         if r < 0 {
             return Err(ffe("av_write_trailer(mp4)", r));
         }

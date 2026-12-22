@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { thumbUrl, type RecordingEntry } from "./api";
+  import { isBroken, thumbUrl, type RecordingEntry } from "./api";
   import { clock, fileSize, t, timeAgo } from "./i18n.svelte";
 
   let {
@@ -33,16 +33,17 @@
 <div class="panel">
   {#each items as r (r.path)}
     {@const src = thumbUrl(r.thumbnail)}
+    {@const broken = isBroken(r)}
     <div class="row flex items-center gap-3 p-2 pr-3">
-      <button class="thumb" onclick={() => onplay(r)} aria-label={t("playOf", r.folder)}>
+      <button class="thumb" disabled={broken} onclick={() => onplay(r)} aria-label={t("playOf", r.folder)}>
         {#if src}
           <img {src} alt="" loading="lazy" />
-        {:else}
+        {:else if !broken}
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
         {/if}
       </button>
       <div class="min-w-0 flex-1">
-        <div class="truncate">{r.is_clip ? t("clipOf", r.folder) : r.folder}</div>
+        <div class="truncate">{broken ? t("brokenFile") : r.is_clip ? t("clipOf", r.folder) : r.folder}</div>
         <div class="hint num">{timeAgo(r.modified_unix)}{dur(r.duration_secs) ? `, ${dur(r.duration_secs)}` : ""}, {fileSize(r.size_mb)}</div>
       </div>
       <button class="btn icon" title={t("showInFolder")} aria-label={t("showInFolder")} onclick={() => onopen(r)}>
@@ -74,6 +75,9 @@
     background: var(--color-raised);
     color: var(--color-mute);
     cursor: pointer;
+  }
+  .thumb:disabled {
+    cursor: default;
   }
   .thumb img {
     width: 100%;

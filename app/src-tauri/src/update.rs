@@ -168,6 +168,9 @@ async fn run_install(app: &AppHandle, state: &UpdateState) -> Result<(), String>
     if app.state::<AppState>().snapshot().recording {
         return Err(tr(Text::UpdateWhileRecording).into());
     }
+    if app.state::<AppState>().jobs.busy() {
+        return Err(tr(Text::UpdateWhileWorking).into());
+    }
     let update = state.found.lock().unwrap().as_ref().and_then(|(_, u)| u.clone());
     let update = update.ok_or(tr(Text::UpdateNoRelease))?;
 
@@ -201,6 +204,10 @@ async fn run_install(app: &AppHandle, state: &UpdateState) -> Result<(), String>
         if st.snapshot().recording {
             *app.state::<UpdateState>().package.lock().unwrap() = Some((update.version.clone(), bytes));
             return Err(tr(Text::UpdateWhileRecording).into());
+        }
+        if st.jobs.busy() {
+            *app.state::<UpdateState>().package.lock().unwrap() = Some((update.version.clone(), bytes));
+            return Err(tr(Text::UpdateWhileWorking).into());
         }
         let _ = app.emit("update-progress", 100);
         // Instant replay starts again by itself after the restart.

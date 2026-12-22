@@ -21,7 +21,9 @@ Güncel sürüm numarası `Cargo.toml` ve `app\src-tauri\tauri.conf.json` dosyal
 - **Destek:** E-posta adresimiz Ayarlar'ın en altında yazar. Uygulama internete yalnızca güncellemeleri denetlemek için bağlanır.
 - **Anında Tekrar:** Son 30 saniye, 1 dakika ya da 5 dakika bellekte hazır tutulur, kısayolla kaydedilir. Normal kayıtla aynı kodlayıcıyı paylaşır.
 - **İşaretler:** Kayıt sürerken klip tuşuna basınca o an işaretlenir. Oynatıcı işaretleri zaman çizgisinde ve dakika:saniye düğmeleri olarak gösterir, tıklayınca o ana atlar. Videonun içine bölüm (chapter) olarak yazıldıkları için başka oynatıcılar da gösterebilir.
-- **Çökmeye dayanıklı dosya:** Önce MKV yazılır, kayıt bitince yeniden sıkıştırmadan MP4'e çevrilir.
+- **Düzenleyici:** Videolar kısaltılır, bölünür, sırası değiştirilir, birleştirilir, hızı ayarlanır; görüntü kırpılır (örneğin telefon için 9:16), yazı eklenir, başı ve sonu yavaşça açılıp kararır, bilgisayar sesi ile mikrofon ayrı ayrı ayarlanır. Sonuç yeni bir videodur, asıl kayıt değişmez. "Hızlı kesim" yeniden sıkıştırmadığı için saniyeler sürer.
+- **Oynatıcı:** Saatlerce süren videolarda istenen ana hemen atlar, zaman çubuğunun üstünde o anın resmini gösterir.
+- **Çökmeye dayanıklı dosya:** Önce MKV yazılır, kayıt bitince yeniden sıkıştırmadan MP4'e çevrilir. Elektrik kesintisi ya da çökme yüzünden yarıda kalan kayıt bir sonraki açılışta onarılır.
 - **Güncelleme:** Yeni sürüm çıkınca uygulama açılışta haber verir, yenilikleri listeler ve tek tıkla güncellenir. Sonraya bırakılabilir ya da o sürüm atlanabilir.
 - **Kısayollar:** F9 kayıt, F10 duraklat, F8 klip kaydet / anı işaretle, Ctrl+Shift+M mikrofon. Ayarlar'dan değişir.
 - **Bilgisayarla birlikte açılma:** İsteğe bağlı, Ayarlar'dan açılır. Uygulama pencere açmadan saatin yanındaki simgede bekler.

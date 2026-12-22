@@ -1,13 +1,25 @@
-//! SQLite recording index, in-process keyframe thumbnails, H.264 share export,
-//! and SVT-AV1 compact optimizer (zero external CLI tools required).
+//! SQLite recording index, thumbnails, the local media server, copies, edits and repairs
+//! (zero external CLI tools required).
 
+mod cut;
+mod jobs;
+mod make;
 mod media;
+mod picture;
 pub mod player_server;
+mod render;
+mod sound;
+#[cfg(test)]
+mod tests;
 
-pub use player_server::{MediaServer, PlaybackSource};
+pub use jobs::{Job, JobInfo, JobKind, Jobs};
+pub use make::{export_edit, make_copy, remove_leftovers, repair, unfinished, CopyKind, TranscodeResult};
+pub use player_server::{EditPreview, MediaServer, PlaybackSource};
+pub use render::{Clip, Crop, EditPlan, Quality, TextPicture};
 
 use anl_core::{Error, Result};
-use media::{extract_thumbnail_jpeg, probe_video_meta, transcode_mp4, TranscodeKind};
+use media::probe_video_meta;
+use picture::{small_jpeg, VideoSource};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::hash_map::DefaultHasher;
@@ -29,14 +41,6 @@ pub struct RecordingEntry {
     pub is_clip: bool,
     pub thumbnail: Option<String>,
     pub modified_unix: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TranscodeResult {
-    pub output_path: String,
-    pub original_mb: f64,
-    pub output_mb: f64,
-    pub saved_percent: f64,
 }
 
 pub struct Library {
@@ -138,7 +142,8 @@ impl Library {
         })
     }
 
-    pub fn sync_and_list(&self, output_dir: &Path, limit: usize) -> Vec<RecordingEntry> {
+    /// `now`: the recording that is being written, not to be listed yet.
+    pub fn sync_and_list(&self, output_dir: &Path, limit: usize, now: Option<&Path>) -> Vec<RecordingEntry> {
         let mut disk_files = Vec::<(PathBuf, String, u64)>::new();
         if let Ok(entries) = std::fs::read_dir(output_dir) {
             for e in entries.flatten() {
@@ -154,6 +159,11 @@ impl Library {
                     collect_video(p, "Desktop", &mut disk_files);
                 }
             }
+        }
+
+        if let Some(now) = now {
+            // Its MP4 appears while the MKV is still there.
+            disk_files.retain(|f| f.0.file_stem() != now.file_stem());
         }
 
         for (fp, folder, size) in &disk_files {
@@ -176,13 +186,13 @@ impl Library {
                 _ => true,
             };
             if needs_index {
-                let (dur, w, h, codec) = probe_video_meta(fp);
+                let meta = probe_video_meta(fp);
                 let is_clip = fp
                     .file_name()
                     .and_then(|n| n.to_str())
                     .map(|n| n.starts_with("Clip_"))
                     .unwrap_or(false);
-                let _ = self.index_file(fp, folder, dur, w, h, &codec, is_clip);
+                let _ = self.index_file(fp, folder, meta.duration_secs, meta.width, meta.height, &meta.codec, is_clip);
             }
         }
 
@@ -234,7 +244,7 @@ impl Library {
     }
 
     pub fn remove_entry(&self, path: &Path) {
-        let pstr = path.display().to_string();
+        let pstr = plain(path);
         let conn = self.conn.lock().unwrap();
         if let Ok(Some(t)) = conn.query_row::<Option<String>, _, _>(
             "SELECT thumbnail FROM recordings WHERE path = ?1",
@@ -253,9 +263,10 @@ impl Library {
         if thumb.exists() {
             return Some(thumb.display().to_string());
         }
-        match extract_thumbnail_jpeg(video_path, &thumb, duration_secs) {
-            Ok(()) if thumb.exists() => Some(thumb.display().to_string()),
-            Ok(()) => None,
+        let at = if duration_secs > 2.5 { 1.0 } else { duration_secs * 0.2 };
+        let picture = VideoSource::open(video_path, true).and_then(|mut v| small_jpeg(&mut v, at, 270));
+        match picture.and_then(|p| Ok(std::fs::write(&thumb, p)?)) {
+            Ok(()) => Some(thumb.display().to_string()),
             Err(e) => {
                 log::debug!("thumbnail skipped for {}: {e}", video_path.display());
                 None
@@ -278,38 +289,23 @@ fn collect_video(fp: PathBuf, folder: &str, out: &mut Vec<(PathBuf, String, u64)
     }
 }
 
-pub fn export_h264_compat(src: &Path) -> Result<TranscodeResult> {
-    let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("video");
-    let dst = src.with_file_name(format!("{stem}_h264.mp4"));
-    let orig_size = std::fs::metadata(src)?.len() as f64 / 1_048_576.0;
-    if let Err(e) = transcode_mp4(src, &dst, TranscodeKind::H264Compat) {
-        let _ = std::fs::remove_file(&dst);
-        return Err(e);
+/// A path the way the user knows it. Windows puts `\\?\` before paths it has looked up.
+pub fn plain(p: &Path) -> String {
+    let s = p.display().to_string();
+    match s.strip_prefix(r"\\?\UNC\") {
+        Some(share) => format!(r"\\{share}"),
+        None => s.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(s),
     }
-    let out_mb = std::fs::metadata(&dst)?.len() as f64 / 1_048_576.0;
-    let saved = if orig_size > 0.0 { (1.0 - out_mb / orig_size) * 100.0 } else { 0.0 };
-    Ok(TranscodeResult {
-        output_path: dst.display().to_string(),
-        original_mb: orig_size,
-        output_mb: out_mb,
-        saved_percent: saved,
-    })
 }
 
-pub fn optimize_svt_av1(src: &Path) -> Result<TranscodeResult> {
-    let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("video");
-    let dst = src.with_file_name(format!("{stem}_compact_av1.mp4"));
-    let orig_size = std::fs::metadata(src)?.len() as f64 / 1_048_576.0;
-    if let Err(e) = transcode_mp4(src, &dst, TranscodeKind::SvtAv1) {
-        let _ = std::fs::remove_file(&dst);
-        return Err(e);
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    #[test]
+    fn paths_are_shown_without_windows_prefix() {
+        assert_eq!(plain(Path::new(r"\\?\C:\v\a.mp4")), r"C:\v\a.mp4");
+        assert_eq!(plain(Path::new(r"\\?\UNC\nas\v\a.mp4")), r"\\nas\v\a.mp4");
+        assert_eq!(plain(Path::new("/home/a.mp4")), "/home/a.mp4");
     }
-    let out_mb = std::fs::metadata(&dst)?.len() as f64 / 1_048_576.0;
-    let saved = if orig_size > 0.0 { (1.0 - out_mb / orig_size) * 100.0 } else { 0.0 };
-    Ok(TranscodeResult {
-        output_path: dst.display().to_string(),
-        original_mb: orig_size,
-        output_mb: out_mb,
-        saved_percent: saved,
-    })
 }

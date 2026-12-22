@@ -19,7 +19,9 @@ A light screen and game recorder for Windows 10/11 and Linux, written in Rust, T
 - **Support:** Our email address is at the bottom of the settings. The app goes online only to check for updates.
 - **Instant replay:** Keeps the last 30 seconds, 1 minute or 5 minutes in memory and saves them with a shortcut. It shares the encoder with normal recording.
 - **Marks:** Press the clip key during a recording to mark that moment. The player shows the marks on the timeline and as minute:second buttons; one click jumps there. They are stored in the video as chapters, so other players can show them too.
-- **Crash-safe files:** Recordings are written as MKV first and converted to MP4 at the end without compressing again.
+- **Editor:** Shorten, split, reorder and join videos, change their speed, crop the picture (9:16 for phones, for example), add text, fade in and out, and set computer sound and microphone apart. The result is a new video; the recording itself stays as it is. A quick cut takes seconds, because nothing is compressed again.
+- **Player:** Jumps to any moment of hours-long videos at once and shows the picture of that moment above the time bar.
+- **Crash-safe files:** Recordings are written as MKV first and converted to MP4 at the end without compressing again. A recording that a crash or a power cut ended is repaired at the next start.
 - **Updates:** When a new version is out, the app tells you at start, lists what is new and updates itself with one click. You can also do it later or skip that version.
 - **Shortcuts:** F9 record, F10 pause, F8 save a clip / mark a moment, Ctrl+Shift+M microphone. They can be changed in the settings.
 - **Start with Windows:** Optional, in the settings. The app then waits next to the clock without opening a window.

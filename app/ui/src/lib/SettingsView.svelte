@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { api, type AppSettings, type AudioDeviceInfo, type Codec, type SystemInfo } from "./api";
-  import { i18n, languages, t, type Lang } from "./i18n.svelte";
+  import { api, type AppSettings, type AudioDeviceInfo, type Codec, type EncoderDevice, type SystemInfo } from "./api";
+  import { i18n, languages, t } from "./i18n.svelte";
+  import Select from "./Select.svelte";
 
   let {
     settings,
@@ -29,6 +30,18 @@
     { key: "save_clip", label: "keyClip", hint: "keyClipHint" },
     { key: "mute_mic", label: "keyMic", hint: null },
   ] as const;
+
+  const formats = $derived<{ value: Codec | "auto"; label: string }[]>([
+    { value: "auto", label: t("auto") },
+    { value: "hevc", label: "HEVC" },
+    { value: "h264", label: "H.264" },
+    ...(sys?.codecs_available.includes("av1") ? [{ value: "av1" as const, label: "AV1" }] : []),
+  ]);
+  const encoderDevices = $derived<{ value: EncoderDevice; label: string }[]>([
+    { value: "auto", label: t("recommended", t("auto")) },
+    { value: "gpu", label: t("deviceGpu") },
+    { value: "cpu", label: t("deviceCpu") },
+  ]);
 
   let version = $state("");
   api.version().then((v) => (version = v), () => {});
@@ -164,15 +177,17 @@
 {#snippet device(label: string, value: string | null, list: AudioDeviceInfo[], set: (v: string | null) => void)}
   <div class="row">
     <span>{label}</span>
-    <select class="field w-[280px]" aria-label={label} value={value ?? ""} onchange={(e) => set(e.currentTarget.value || null)}>
-      <option value="">{t(sys?.platform === "linux" ? "systemDefault" : "windowsDefault")}</option>
-      {#if value && sys && !list.some((d) => d.id === value)}
-        <option {value}>{t("unplugged")}</option>
-      {/if}
-      {#each list as d (d.id)}
-        <option value={d.id}>{d.name}</option>
-      {/each}
-    </select>
+    <Select
+      class="w-[280px]"
+      {label}
+      value={value ?? ""}
+      options={[
+        { value: "", label: t(sys?.platform === "linux" ? "systemDefault" : "windowsDefault") },
+        ...(value && sys && !list.some((d) => d.id === value) ? [{ value, label: t("unplugged") }] : []),
+        ...list.map((d) => ({ value: d.id, label: d.name })),
+      ]}
+      onselect={(v) => set(v || null)}
+    />
   </div>
 {/snippet}
 
@@ -185,17 +200,13 @@
   <div class="row">
     <!-- Dili anlamayan biri de bulabilsin diye İngilizcesi hep yazar. -->
     <span>{t("language")}{#if i18n.lang !== "en"}<span class="hint block" lang="en">Language</span>{/if}</span>
-    <select
-      class="field w-[280px]"
-      aria-label={t("language")}
+    <Select
+      class="w-[280px]"
+      label={t("language")}
       value={i18n.lang}
-      onchange={(e) => {
-        const v = e.currentTarget.value as Lang;
-        update((d) => (d.language = v));
-      }}
-    >
-      {#each languages as l}<option value={l.id}>{l.name}</option>{/each}
-    </select>
+      options={languages.map((l) => ({ value: l.id, label: l.name }))}
+      onselect={(v) => update((d) => (d.language = v))}
+    />
   </div>
   {@render toggle(t("autostart"), t("autostartHint"), autostart, changeAutostart)}
 </section>
@@ -240,20 +251,13 @@
         {t("format")}
         <span class="hint block">{t("formatHint")}</span>
       </span>
-      <select
-        class="field"
-        aria-label={t("format")}
+      <Select
+        class="min-w-[130px]"
+        label={t("format")}
         value={settings.codec ?? "auto"}
-        onchange={(e) => {
-          const v = e.currentTarget.value;
-          update((d) => (d.codec = v === "auto" ? null : (v as Codec)));
-        }}
-      >
-        <option value="auto">{t("auto")}</option>
-        <option value="hevc">HEVC</option>
-        <option value="h264">H.264</option>
-        {#if sys?.codecs_available.includes("av1")}<option value="av1">AV1</option>{/if}
-      </select>
+        options={formats}
+        onselect={(v) => update((d) => (d.codec = v === "auto" ? null : v))}
+      />
     </div>
     <div class="row">
       <span>
@@ -274,19 +278,13 @@
           {/if}
         </span>
       </span>
-      <select
-        class="field"
-        aria-label={t("encoderDevice")}
+      <Select
+        class="min-w-[130px]"
+        label={t("encoderDevice")}
         value={settings.encoder_device ?? "auto"}
-        onchange={(e) => {
-          const v = e.currentTarget.value as AppSettings["encoder_device"];
-          update((d) => (d.encoder_device = v));
-        }}
-      >
-        <option value="auto">{t("recommended", t("auto"))}</option>
-        <option value="gpu">{t("deviceGpu")}</option>
-        <option value="cpu">{t("deviceCpu")}</option>
-      </select>
+        options={encoderDevices}
+        onselect={(v) => update((d) => (d.encoder_device = v))}
+      />
     </div>
     {@render toggle(t("showCursor"), "", settings.capture_cursor, (v) => update((d) => (d.capture_cursor = v)))}
     {@render toggle(t("byGame"), t("byGameHint"), settings.auto_organize_by_game, (v) =>
@@ -308,17 +306,16 @@
     )}
     <div class="row">
       <span>{t("soundQuality")}</span>
-      <select
-        class="field"
-        aria-label={t("soundQuality")}
-        value={String(settings.audio.bitrate_kbps)}
-        onchange={(e) => update((d) => (d.audio.bitrate_kbps = Number(e.currentTarget.value)))}
-      >
-        <option value="64">64 kbps</option>
-        <option value="96">{t("recommended", "96 kbps")}</option>
-        <option value="128">128 kbps</option>
-        <option value="160">160 kbps</option>
-      </select>
+      <Select
+        class="min-w-[130px]"
+        label={t("soundQuality")}
+        value={settings.audio.bitrate_kbps}
+        options={[64, 96, 128, 160].map((v) => ({
+          value: v,
+          label: v === 96 ? t("recommended", `${v} kbps`) : `${v} kbps`,
+        }))}
+        onselect={(v) => update((d) => (d.audio.bitrate_kbps = v))}
+      />
     </div>
     {@render toggle(
       t("multiTrack"),
@@ -374,8 +371,7 @@
     border-top: 1px solid var(--line);
   }
   .row > input,
-  .row > button,
-  .row > select {
+  .row > :global(button) {
     flex-shrink: 0;
   }
   .warning {

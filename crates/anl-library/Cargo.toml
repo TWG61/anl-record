@@ -6,7 +6,11 @@ edition.workspace = true
 [dependencies]
 anl-core = { path = "../anl-core" }
 anl-ffmpeg-sys = { path = "../anl-ffmpeg-sys" }
+anl-mux = { path = "../anl-mux" }
 directories = { workspace = true }
 rusqlite = { workspace = true }
 serde = { workspace = true }
 log = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

@@ -1,7 +1,9 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod holders;
 mod tray;
 mod update;
+mod videos;
 
 #[cfg(windows)]
 mod autostart;
@@ -27,16 +29,15 @@ use anl_encode::{select_encoder, select_hardware, software_encoder, EncoderChoic
 use anl_engine::{available_encoders, displays, graphics_cards, ClipResult, EngineSnapshot, PipelineHandle};
 use anl_hotkeys::{HotkeyAction, HotkeyManager};
 use anl_hud::{Notifier, NotifyKind};
-use anl_library::{
-    export_h264_compat, optimize_svt_av1, Library, MediaServer, PlaybackSource, RecordingEntry, TranscodeResult,
-};
+use anl_library::{Jobs, Library, MediaServer};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindowBuilder, WindowEvent};
 use tray::{setup_tray, translate_tray, update_tray, TrayMood};
+
 struct AppState {
     settings: Mutex<AppSettings>,
     /// Volume sliders change settings many times a second; the ticker writes them to disk.
@@ -58,6 +59,12 @@ struct AppState {
     notifier: Notifier,
     library: Library,
     media_server: MediaServer,
+    /// Copies, edits and repairs that are being made.
+    jobs: Jobs,
+    /// The window was closed while such work was going on: the app ends when it is done.
+    leave_after_jobs: AtomicBool,
+    /// The MP4 the running recording will become.
+    now_recording: Mutex<Option<PathBuf>>,
 }
 
 impl AppState {
@@ -99,6 +106,9 @@ impl AppState {
             notifier,
             library,
             media_server,
+            jobs: Jobs::default(),
+            leave_after_jobs: AtomicBool::new(false),
+            now_recording: Mutex::new(None),
         }
     }
 
@@ -162,6 +172,7 @@ fn label(c: EncoderChoice) -> String {
 }
 
 fn show_or_create_main_window(app: &AppHandle) {
+    app.state::<AppState>().leave_after_jobs.store(false, Ordering::Relaxed);
     if let Some(w) = app.get_webview_window("main") {
         sync_window_capture_visibility(app);
         os::bring_to_front(&w);
@@ -226,7 +237,10 @@ fn start_recording_locked(
 
     let begin = |p: &PipelineHandle| {
         p.begin_recording(&settings.output_dir, settings.auto_organize_by_game, settings.keep_mkv)
-            .map(|_| p.snapshot())
+            .map(|mp4| {
+                *state.now_recording.lock().unwrap() = Some(mp4);
+                p.snapshot()
+            })
             .map_err(|e| e.to_string())
     };
     let running = state.pipeline.lock().unwrap().as_ref().map(|p| {
@@ -302,6 +316,7 @@ fn do_stop_recording(app: &AppHandle) -> Result<FinishedDto, String> {
             None => return Err(tr(Text::NotRecording).into()),
         }
     };
+    *state.now_recording.lock().unwrap() = None;
     let res = match result {
         Ok(r) => r,
         Err(e) => {
@@ -625,6 +640,7 @@ fn handle_hotkey_or_tray(app: AppHandle, action: &str) {
                     pipe.shutdown();
                 }
                 state.flush_settings();
+                state.jobs.stop_all(Duration::from_secs(5));
                 if let Some(m) = state.idle_meters.lock().unwrap().take() {
                     m.stop();
                 }
@@ -641,6 +657,14 @@ fn stays_in_tray(app: &AppHandle) -> bool {
     snap.recording || snap.replay_armed || autostart::enabled(app)
 }
 
+/// True if a video is still being made. The app then ends by itself when it is done.
+fn waits_for_jobs(app: &AppHandle) -> bool {
+    let state = app.state::<AppState>();
+    let busy = state.jobs.busy();
+    state.leave_after_jobs.store(busy, Ordering::Relaxed);
+    busy
+}
+
 /// The window was closed while a recording was being written: leave once the file is complete.
 fn close_when_done(app: &AppHandle) {
     let state = app.state::<AppState>();
@@ -648,7 +672,7 @@ fn close_when_done(app: &AppHandle) {
     if let Some(m) = state.idle_meters.lock().unwrap().take() {
         m.stop();
     }
-    if !stays_in_tray(app) {
+    if !stays_in_tray(app) && !waits_for_jobs(app) {
         app.exit(0);
     } else if let Some(w) = app.get_webview_window("main") {
         let _ = w.destroy();
@@ -985,12 +1009,6 @@ fn audio_levels(state: tauri::State<AppState>) -> AudioLevels {
     state.audio_shared.levels()
 }
 
-#[tauri::command(async)]
-fn list_recordings(state: tauri::State<AppState>, limit: Option<usize>) -> Vec<RecordingEntry> {
-    let dir = state.settings.lock().unwrap().output_dir.clone();
-    state.library.sync_and_list(&dir, limit.unwrap_or(100))
-}
-
 fn checked_video_path(state: &AppState, path: &str) -> Result<PathBuf, String> {
     let root = std::fs::canonicalize(&state.settings.lock().unwrap().output_dir).map_err(|e| e.to_string())?;
     let p = std::fs::canonicalize(Path::new(path)).map_err(|e| e.to_string())?;
@@ -999,47 +1017,6 @@ fn checked_video_path(state: &AppState, path: &str) -> Result<PathBuf, String> {
         return Err(tr(Text::OutsideFolder).into());
     }
     Ok(p)
-}
-
-#[tauri::command(async)]
-fn get_playback_source(state: tauri::State<AppState>, path: String) -> Result<PlaybackSource, String> {
-    let p = checked_video_path(&state, &path)?;
-    Ok(state.media_server.register(&p))
-}
-
-#[tauri::command(async)]
-fn open_folder(state: tauri::State<AppState>, path: String) -> Result<(), String> {
-    os::reveal(&checked_video_path(&state, &path)?)
-}
-
-#[tauri::command(async)]
-fn play_recording(state: tauri::State<AppState>, path: String) -> Result<(), String> {
-    os::open(&checked_video_path(&state, &path)?)
-}
-
-#[tauri::command(async)]
-fn delete_recording(state: tauri::State<AppState>, path: String) -> Result<(), String> {
-    let p = checked_video_path(&state, &path)?;
-    state.library.remove_entry(&p);
-    std::fs::remove_file(p).map_err(|e| e.to_string())
-}
-
-#[tauri::command(async)]
-fn export_h264(state: tauri::State<AppState>, path: String) -> Result<TranscodeResult, String> {
-    let p = checked_video_path(&state, &path)?;
-    let res = export_h264_compat(&p).map_err(|e| e.to_string())?;
-    let dir = state.settings.lock().unwrap().output_dir.clone();
-    let _ = state.library.sync_and_list(&dir, 1);
-    Ok(res)
-}
-
-#[tauri::command(async)]
-fn optimize_av1(state: tauri::State<AppState>, path: String) -> Result<TranscodeResult, String> {
-    let p = checked_video_path(&state, &path)?;
-    let res = optimize_svt_av1(&p).map_err(|e| e.to_string())?;
-    let dir = state.settings.lock().unwrap().output_dir.clone();
-    let _ = state.library.sync_and_list(&dir, 1);
-    Ok(res)
 }
 
 #[tauri::command(async)]
@@ -1091,6 +1068,8 @@ fn main() {
     }
 
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    // Recordings older than this are not being written any more.
+    let started = SystemTime::now();
     let state = AppState::new();
 
     tauri::Builder::default()
@@ -1120,6 +1099,8 @@ fn main() {
 
             let h_clean = handle.clone();
             std::thread::spawn(move || update::clean_up(&h_clean));
+            let h_repair = handle.clone();
+            std::thread::spawn(move || videos::repair_unfinished(&h_repair, started));
 
             // 2. System Tray
             let h_tray = handle.clone();
@@ -1179,6 +1160,7 @@ fn main() {
                     let mut n = 0u64;
                     let mut ticks = 0u64;
                     let mut bars_live = true;
+                    let mut jobs_shown = false;
                     loop {
                         let st = h_tick.state::<AppState>();
                         ticks = ticks.wrapping_add(1);
@@ -1212,6 +1194,11 @@ fn main() {
                             .store(focused, Ordering::Relaxed);
 
                         n = n.wrapping_add(1);
+                        let jobs = st.jobs.list();
+                        if (jobs_shown || !jobs.is_empty()) && (n % 3 == 0 || jobs.is_empty()) {
+                            jobs_shown = !jobs.is_empty();
+                            let _ = w.emit("jobs", jobs);
+                        }
                         if focused {
                             bars_live = true;
                             let _ = w.emit("audio-levels", st.audio_shared.levels());
@@ -1270,13 +1257,17 @@ fn main() {
             save_clip,
             engine_status,
             audio_levels,
-            list_recordings,
-            get_playback_source,
-            open_folder,
-            play_recording,
-            delete_recording,
-            export_h264,
-            optimize_av1,
+            videos::list_recordings,
+            videos::get_playback_source,
+            videos::open_folder,
+            videos::play_recording,
+            videos::delete_recording,
+            videos::export_h264,
+            videos::optimize_av1,
+            videos::edit_preview,
+            videos::edit_export,
+            videos::list_jobs,
+            videos::cancel_job,
             pick_output_folder,
             update::check_update,
             update::install_update,
@@ -1301,7 +1292,7 @@ fn main() {
                 if let Some(m) = state.idle_meters.lock().unwrap().take() {
                     m.stop();
                 }
-                if stays_in_tray(app) {
+                if stays_in_tray(app) || waits_for_jobs(app) {
                     api.prevent_close();
                     let _ = window.destroy();
                 }
@@ -1314,8 +1305,10 @@ fn main() {
                 app.state::<AppState>().flush_settings();
             } else if let tauri::RunEvent::ExitRequested { api, code, .. } = ev {
                 // Without a code the last window was closed; with one the app was told to quit.
-                let snap = app.state::<AppState>().snapshot();
-                if snap.recording || snap.replay_armed || (code.is_none() && stays_in_tray(app)) {
+                let state = app.state::<AppState>();
+                let snap = state.snapshot();
+                let stays = || stays_in_tray(app) || state.jobs.busy();
+                if snap.recording || snap.replay_armed || (code.is_none() && stays()) {
                     api.prevent_exit();
                 }
             }

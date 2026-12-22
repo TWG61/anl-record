@@ -19,7 +19,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.6.2"
+version = "0.7.0"
 edition = "2021"
 
 [workspace.dependencies]
@@ -72,6 +72,7 @@ windows = { version = "0.62", features = [
     "Win32_System_Performance",
     "Win32_System_ProcessStatus",
     "Win32_System_Registry",
+    "Win32_System_RestartManager",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_Variant",
@@ -95,6 +96,8 @@ strip = true
 [profile.release.package.anl-audio]
 opt-level = 3
 [profile.release.package.anl-capture]
+opt-level = 3
+[profile.release.package.anl-library]
 opt-level = 3
 [profile.release.package.anl-engine]
 opt-level = 3

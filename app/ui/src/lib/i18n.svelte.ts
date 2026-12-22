@@ -185,6 +185,34 @@ const texts = {
     "Aucun enregistrement ne correspond à votre recherche.",
   ],
 
+  edit: ["Edit", "Düzenle", "Editar", "Modifier"],
+  jobShort: ["{0} done", "{0} hazır", "{0} listo", "{0} terminé"],
+  jobCopy: ["Making the copy, {0}", "Kopya hazırlanıyor, {0}", "Creando la copia, {0}", "Copie en cours, {0}"],
+  jobEdit: ["Saving the edit, {0}", "Düzenleme kaydediliyor, {0}", "Guardando la edición, {0}", "Montage en cours, {0}"],
+  jobRepair: ["Repairing, {0}", "Onarılıyor, {0}", "Reparando, {0}", "Réparation, {0}"],
+  brokenFile: ["Unfinished file", "Yarım kalmış dosya", "Archivo incompleto", "Fichier inachevé"],
+  brokenHint: [
+    "It was cut off before it was complete, so it cannot be played.",
+    "Tamamlanmadan kesildiği için oynatılamaz.",
+    "Se interrumpió antes de completarse, así que no se puede reproducir.",
+    "Interrompu avant la fin, il ne peut pas être lu.",
+  ],
+  deleting: ["Deleting…", "Siliniyor…", "Eliminando…", "Suppression…"],
+  heldTitle: [
+    "Another program is using this video",
+    "Bu videoyu başka bir program kullanıyor",
+    "Otro programa está usando este vídeo",
+    "Un autre programme utilise cette vidéo",
+  ],
+  heldText: [
+    "{0} has it open. It can be closed so the video can be deleted, but anything not saved in it may be lost.",
+    "Video {0} içinde açık. Program kapatılıp video silinebilir, ama orada kaydetmediğiniz bir şey varsa kaybolabilir.",
+    "Está abierto en {0}. Se puede cerrar para eliminar el vídeo, pero podría perderse lo que no haya guardado ahí.",
+    "Elle est ouverte dans {0}. Le programme peut être fermé pour supprimer la vidéo, mais ce qui n'y est pas enregistré pourrait être perdu.",
+  ],
+  heldDelete: ["Close it and delete", "Kapat ve sil", "Cerrarlo y eliminar", "Fermer et supprimer"],
+  cancel: ["Cancel", "Vazgeç", "Cancelar", "Annuler"],
+
   // Video oynatıcı
   player: ["Video player", "Video oynatıcı", "Reproductor de vídeo", "Lecteur vidéo"],
   play: ["Play", "Oynat", "Reproducir", "Lire"],
@@ -202,6 +230,125 @@ const texts = {
     "La vidéo n'a pas pu être lue. Le fichier a peut-être été déplacé ou endommagé.",
   ],
   noVideo: ["No video to show.", "Gösterilecek video yok.", "No hay ningún vídeo que mostrar.", "Aucune vidéo à afficher."],
+
+  backSecs: ["Back {0} seconds", "{0} saniye geri", "Retroceder {0} segundos", "Reculer de {0} secondes"],
+  forwardSecs: ["Forward {0} seconds", "{0} saniye ileri", "Avanzar {0} segundos", "Avancer de {0} secondes"],
+  speed: ["Speed", "Hız", "Velocidad", "Vitesse"],
+
+  // Video düzenleyici
+  editor: ["Video editor", "Video düzenleyici", "Editor de vídeo", "Montage vidéo"],
+  back: ["Back", "Geri", "Volver", "Retour"],
+  undo: ["Undo", "Geri al", "Deshacer", "Annuler"],
+  redo: ["Redo", "Yinele", "Rehacer", "Rétablir"],
+  startOver: ["Start over", "Baştan başla", "Empezar de nuevo", "Recommencer"],
+  saveVideo: ["Save video", "Videoyu kaydet", "Guardar vídeo", "Enregistrer la vidéo"],
+  frameBack: ["Previous frame", "Önceki kare", "Fotograma anterior", "Image précédente"],
+  frameForward: ["Next frame", "Sonraki kare", "Fotograma siguiente", "Image suivante"],
+  split: ["Split", "Böl", "Dividir", "Scinder"],
+  splitHint: [
+    "Split the video at the white line",
+    "Videoyu beyaz çizginin olduğu yerden böler",
+    "Divide el vídeo en la línea blanca",
+    "Scinde la vidéo à la ligne blanche",
+  ],
+  cutBefore: ["Remove all before", "Öncesini at", "Quitar lo anterior", "Retirer avant"],
+  cutBeforeHint: [
+    "The video starts at the white line",
+    "Video beyaz çizgiden başlar",
+    "El vídeo empieza en la línea blanca",
+    "La vidéo commence à la ligne blanche",
+  ],
+  cutAfter: ["Remove all after", "Sonrasını at", "Quitar lo posterior", "Retirer après"],
+  cutAfterHint: [
+    "The video ends at the white line",
+    "Video beyaz çizgide biter",
+    "El vídeo termina en la línea blanca",
+    "La vidéo se termine à la ligne blanche",
+  ],
+  duplicate: ["Duplicate", "Çoğalt", "Duplicar", "Dupliquer"],
+  addVideo: ["Add video", "Video ekle", "Añadir vídeo", "Ajouter une vidéo"],
+  zoomIn: ["Zoom in", "Yakınlaştır", "Acercar", "Zoom avant"],
+  zoomOut: ["Zoom out", "Uzaklaştır", "Alejar", "Zoom arrière"],
+  zoomFit: ["Show everything", "Tümünü göster", "Ver todo", "Tout voir"],
+  timeline: ["Timeline", "Zaman çizgisi", "Línea de tiempo", "Chronologie"],
+  tabPiece: ["Piece", "Parça", "Parte", "Partie"],
+  tabPicture: ["Picture", "Görüntü", "Imagen", "Image"],
+  tabText: ["Text", "Yazı", "Texto", "Texte"],
+  pieceOf: ["Piece {0} of {1}", "{0}. parça (toplam {1})", "Parte {0} de {1}", "Partie {0} sur {1}"],
+  pieceHint: [
+    "Pull the ends of a piece on the timeline to shorten it. Drag pieces to change their order.",
+    "Kısaltmak için parçayı zaman çizgisinde uçlarından çekin. Sırasını değiştirmek için sürükleyin.",
+    "Tire de los extremos de una parte en la línea de tiempo para acortarla. Arrástrela para cambiar el orden.",
+    "Tirez les bords d'une partie sur la chronologie pour la raccourcir. Faites-la glisser pour changer l'ordre.",
+  ],
+  cropShape: ["Crop", "Kırpma", "Recorte", "Recadrage"],
+  cropNone: ["None", "Yok", "Ninguno", "Aucun"],
+  cropFree: ["Free", "Serbest", "Libre", "Libre"],
+  cropHint: [
+    "Drag the frame on the picture to choose what stays. Pull its corners to resize it.",
+    "Kalacak yeri seçmek için çerçeveyi görüntünün üstünde sürükleyin. Boyutu için köşelerinden çekin.",
+    "Arrastre el marco sobre la imagen para elegir lo que queda. Tire de las esquinas para cambiar el tamaño.",
+    "Faites glisser le cadre sur l'image pour choisir ce qui reste. Tirez les coins pour le redimensionner.",
+  ],
+  cropPhone: [
+    "9:16 fills the screen of a phone held upright.",
+    "9:16, dik tutulan telefonun ekranını doldurur.",
+    "9:16 llena la pantalla de un teléfono en vertical.",
+    "9:16 remplit l'écran d'un téléphone tenu à la verticale.",
+  ],
+  fadeIn: ["Fade in at the start", "Başta yavaşça açılsın", "Aparecer al principio", "Ouverture en fondu"],
+  fadeOut: ["Fade out at the end", "Sonda yavaşça kararsın", "Desvanecer al final", "Fermeture en fondu"],
+  secsShort: ["{0} s", "{0} sn", "{0} s", "{0} s"],
+  tracksHint: [
+    "This recording has the sounds on separate tracks, so you can set each one.",
+    "Bu kayıtta sesler ayrı kanallarda durduğu için her birini ayrı ayarlayabilirsiniz.",
+    "Esta grabación tiene los sonidos en pistas separadas, así que puede ajustar cada uno.",
+    "Dans cet enregistrement, les sons sont sur des pistes séparées : vous pouvez régler chacun.",
+  ],
+  textAdd: ["Add text", "Yazı ekle", "Añadir texto", "Ajouter un texte"],
+  textNew: ["Your text", "Yazınız", "Su texto", "Votre texte"],
+  textNone: [
+    "The text appears at the white line. Then drag it on the picture to where you want it.",
+    "Yazı beyaz çizginin olduğu anda belirir. Sonra görüntünün üstünde istediğiniz yere sürükleyin.",
+    "El texto aparece en la línea blanca. Después arrástrelo sobre la imagen a donde quiera.",
+    "Le texte apparaît à la ligne blanche. Faites-le ensuite glisser sur l'image où vous voulez.",
+  ],
+  textSize: ["Size", "Boyut", "Tamaño", "Taille"],
+  textColor: ["Colour", "Renk", "Color", "Couleur"],
+  textBox: ["Dark background", "Koyu zemin", "Fondo oscuro", "Fond sombre"],
+  textFrom: ["Starts here", "Burada başlasın", "Empieza aquí", "Commence ici"],
+  textTo: ["Ends here", "Burada bitsin", "Termina aquí", "Finit ici"],
+  exportHint: [
+    "It is saved as a new video next to the original. Your recording does not change.",
+    "Asıl kaydın yanına yeni bir video olarak kaydedilir. Kaydınız değişmez.",
+    "Se guarda como un vídeo nuevo junto al original. Su grabación no cambia.",
+    "Elle est enregistrée comme une nouvelle vidéo à côté de l'original. Votre enregistrement ne change pas.",
+  ],
+  qualityBest: ["Best", "En iyi", "La mejor", "La meilleure"],
+  qualityGood: ["Good", "İyi", "Buena", "Bonne"],
+  pictureSize: ["Picture size", "Görüntü boyutu", "Tamaño de imagen", "Taille de l'image"],
+  sizeOriginal: ["{0} (original)", "{0} (asıl boyut)", "{0} (original)", "{0} (d'origine)"],
+  quickCut: ["Quick cut", "Hızlı kesim", "Corte rápido", "Coupe rapide"],
+  quickCutHint: [
+    "Done in seconds, and the quality stays exactly the same. Pieces can start up to 2 seconds earlier than you chose.",
+    "Saniyeler içinde biter, kalite aynen kalır. Parçalar seçtiğiniz yerden en çok 2 saniye erken başlayabilir.",
+    "Termina en segundos y la calidad queda exactamente igual. Las partes pueden empezar hasta 2 segundos antes de lo elegido.",
+    "Terminé en quelques secondes, avec exactement la même qualité. Les parties peuvent commencer jusqu'à 2 secondes plus tôt.",
+  ],
+  save: ["Save", "Kaydet", "Guardar", "Enregistrer"],
+  background: ["Continue in the background", "Arka planda sürsün", "Seguir en segundo plano", "Continuer en arrière-plan"],
+  editReady: [
+    "Your video is ready ({0} MB)",
+    "Videonuz hazır ({0} MB)",
+    "Su vídeo está listo ({0} MB)",
+    "Votre vidéo est prête ({0} Mo)",
+  ],
+  editNotOpened: [
+    "This video could not be opened for editing.",
+    "Bu video düzenlemek için açılamadı.",
+    "No se pudo abrir este vídeo para editarlo.",
+    "Cette vidéo n'a pas pu être ouverte pour le montage.",
+  ],
 
   // Pencere seçici
   whichWindow: ["Which window?", "Hangi pencere?", "¿Qué ventana?", "Quelle fenêtre ?"],
@@ -561,10 +708,10 @@ const texts = {
     "Vous pourrez faire la mise à jour à la fin de l'enregistrement",
   ],
   updateAfterCopy: [
-    "A copy is being prepared, you can update when it is done",
-    "Kopya hazırlanıyor, bitince güncelleyebilirsiniz",
-    "Se está preparando una copia; podrá actualizar cuando termine",
-    "Une copie est en préparation, vous pourrez faire la mise à jour ensuite",
+    "A video is being prepared, you can update when it is done",
+    "Bir video hazırlanıyor, bitince güncelleyebilirsiniz",
+    "Se está preparando un vídeo; podrá actualizar cuando termine",
+    "Une vidéo est en préparation, vous pourrez faire la mise à jour ensuite",
   ],
   downloading: ["Downloading {0}", "İndiriliyor {0}", "Descargando {0}", "Téléchargement {0}"],
   installing: ["Installing…", "Kuruluyor…", "Instalando…", "Installation…"],
@@ -647,6 +794,17 @@ export function clock(secs: number): string {
   const two = (n: number) => String(n).padStart(2, "0");
   const [h, m, s] = [Math.floor(all / 3600), Math.floor(all / 60) % 60, all % 60];
   return h > 0 ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+}
+
+/** Videodaki yer, saniyenin onda biriyle: "4:05,3" */
+export function preciseClock(secs: number): string {
+  const tenths = Math.round(Math.max(0, secs) * 10);
+  return `${clock(tenths / 10 + 0.01)}${i18n.lang === "en" ? "." : ","}${tenths % 10}`;
+}
+
+/** "1,5" */
+export function short(n: number): string {
+  return decimal(n, Number.isInteger(n) ? 0 : Number.isInteger(n * 10) ? 1 : 2);
 }
 
 /** "3 dakika önce" */

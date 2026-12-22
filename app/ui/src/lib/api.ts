@@ -194,11 +194,21 @@ export interface RecordingEntry {
   modified_unix: number;
 }
 export interface PlaybackSource {
+  /** Oynatılacak adres. */
   url: string;
+  /** Oynarken dönüştürülüyorsa true: atlamak için adrese `&t=<saniye>` eklenir. */
   live_transcode: boolean;
+  /** Dosyanın kendisi; bu biçimi açabilen pencereler için. */
+  raw_url: string;
+  /** Küçük resim: `&t=<saniye>&h=<piksel>`. */
+  frame_url: string;
+  /** Ses yüksekliği, adım başına bir bayt: `&n=<adım>`. */
+  wave_url: string;
   duration_secs: number;
   width: number;
   height: number;
+  fps: number;
+  audio_tracks: number;
   codec: string;
   /** Kayıt sırasında işaretlenen anlar (saniye). */
   marks: number[];
@@ -208,6 +218,65 @@ export interface TranscodeResult {
   original_mb: number;
   output_mb: number;
   saved_percent: number;
+}
+/** Silinemediyse `used_by`, videoyu açık tutan programlardır. */
+export interface DeleteResult {
+  done: boolean;
+  used_by: string[];
+}
+/** Hazırlanan bir kopya, düzenleme ya da onarım. */
+export interface JobInfo {
+  id: number;
+  kind: "share" | "small" | "edit" | "repair";
+  path: string;
+  /** 0..1 */
+  progress: number;
+}
+export interface PlanClip {
+  path: string;
+  /** Videodaki saniyeler. */
+  start: number;
+  end: number;
+  speed: number;
+  volume: number;
+}
+/** Görüntünün kalacak parçası, enine ve boyuna oranla. */
+export interface Crop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface TextPicture extends Crop {
+  start: number;
+  end: number;
+  pixels_w: number;
+  pixels_h: number;
+  rgba: string;
+}
+export type Quality = "best" | "good" | "light";
+export interface EditPlan {
+  clips: PlanClip[];
+  crop: Crop | null;
+  width: number;
+  height: number;
+  track_volumes: number[];
+  fade_in: number;
+  fade_out: number;
+  texts: TextPicture[];
+  quality: Quality;
+}
+export interface EditPreview {
+  /** `&t=<saniye>` */
+  stream_url: string;
+  /** `&t=<saniye>&h=<piksel>` */
+  still_url: string;
+  duration_secs: number;
+}
+
+/** Tamamlanmadan kesilmiş dosya: oynatılamaz, düzenlenemez, yalnızca silinir. */
+export function isBroken(r: RecordingEntry): boolean {
+  return r.duration_secs <= 0 && r.width === 0;
 }
 
 export function thumbUrl(path: string | null): string | null {
@@ -272,7 +341,8 @@ let mockSettings: AppSettings = {
   replay: { enabled: false, duration_secs: 60 },
   hotkeys: { record: "F9", pause: "F10", save_clip: "F8", mute_mic: "Ctrl+Shift+M" },
 };
-// Önizleme adresi: ?dil=es&guncelle&yeni&uyari
+// Önizleme adresi: ?dil=es&guncelle&yeni&uyari&is&tutan
+// Gerçek videolarla: `cargo run -p anl-library --example ui_bridge -- <klasör>`, sonra ?kopru
 const mockQuery = new URLSearchParams(inTauri ? "" : location.search);
 const ownNotes: Notes = { en: ["First change", "Second change"] };
 let mockRec = false;
@@ -281,7 +351,26 @@ let mockReplay = false;
 let mockStart = 0;
 let mockAutostart = false;
 
+const bridged = [
+  "list_recordings",
+  "get_playback_source",
+  "delete_recording",
+  "export_h264",
+  "optimize_av1",
+  "edit_preview",
+  "edit_export",
+  "list_jobs",
+  "cancel_job",
+];
+async function bridge(cmd: string, args: any): Promise<any> {
+  const res = await fetch(`http://127.0.0.1:1421/${cmd}`, { method: "POST", body: JSON.stringify(args ?? {}) });
+  const body = await res.json();
+  if (!res.ok) throw body;
+  return body;
+}
+
 async function mockInvoke(cmd: string, args?: any): Promise<any> {
+  if (mockQuery.has("kopru") && bridged.includes(cmd)) return bridge(cmd, args);
   await new Promise((r) => setTimeout(r, 60));
   switch (cmd) {
     case "get_settings":
@@ -470,9 +559,20 @@ async function mockInvoke(cmd: string, args?: any): Promise<any> {
         { path: "a", name: "2026-12-06_15-42-10.mp4", folder: "Valorant", size_mb: 4.8, duration_secs: 64, width: 1920, height: 1080, codec: "HEVC", is_clip: false, thumbnail: null, modified_unix: Date.now() / 1000 - 180 },
         { path: "b", name: "Clip_2026-12-06_15-10-05.mp4", folder: "Counter-Strike 2", size_mb: 2.9, duration_secs: 30, width: 1920, height: 1080, codec: "HEVC", is_clip: true, thumbnail: null, modified_unix: Date.now() / 1000 - 2400 },
         { path: "c", name: "2026-12-06_13-10-05.mp4", folder: "Desktop", size_mb: 3.1, duration_secs: 45, width: 1920, height: 1080, codec: "H.264", is_clip: false, thumbnail: null, modified_unix: Date.now() / 1000 - 7200 },
+        { path: "d", name: "2026-12-05_21-04-51_compact_av1.mp4", folder: "Desktop", size_mb: 300, duration_secs: 0, width: 0, height: 0, codec: "", is_clip: false, thumbnail: null, modified_unix: Date.now() / 1000 - 90000 },
       ];
     case "get_playback_source":
-      return { url: "", live_transcode: true, duration_secs: 4864, width: 1920, height: 1080, codec: "HEVC", marks: [34.2, 754, 1601.5, 3845, 4790] };
+      return { url: "", live_transcode: true, raw_url: "", frame_url: "", wave_url: "", duration_secs: 4864, width: 1920, height: 1080, fps: 60, audio_tracks: 3, codec: "HEVC", marks: [34.2, 754, 1601.5, 3845, 4790] };
+    case "delete_recording":
+      return mockQuery.has("tutan") && !args.force ? { done: false, used_by: ["VLC media player"] } : { done: true, used_by: [] };
+    case "list_jobs":
+      return mockQuery.has("is") ? [{ id: 1, kind: "small", path: "a", progress: 0.42 }] : [];
+    case "edit_preview":
+      return { stream_url: "", still_url: "", duration_secs: 0 };
+    case "export_h264":
+    case "optimize_av1":
+    case "edit_export":
+      return { output_path: "e", original_mb: 4.8, output_mb: 3.2, saved_percent: 33 };
     default:
       return undefined;
   }
@@ -499,6 +599,10 @@ export async function listenEvent<T>(name: string, cb: (payload: T) => void): Pr
   }
   if (name === "engine-status") {
     const id = setInterval(async () => cb(await mockInvoke("engine_status")), 500);
+    return () => clearInterval(id);
+  }
+  if (name === "jobs" && mockQuery.has("kopru")) {
+    const id = setInterval(async () => cb(await mockInvoke("list_jobs")), 240);
     return () => clearInterval(id);
   }
   return () => {};
@@ -564,8 +668,14 @@ export const api = {
   getPlaybackSource: (path: string) => invoke<PlaybackSource>("get_playback_source", { path }),
   openFolder: (path: string) => invoke<void>("open_folder", { path }),
   playRecording: (path: string) => invoke<void>("play_recording", { path }),
-  deleteRecording: (path: string) => invoke<void>("delete_recording", { path }),
-  exportH264: (path: string) => invoke<TranscodeResult>("export_h264", { path }),
-  optimizeAv1: (path: string) => invoke<TranscodeResult>("optimize_av1", { path }),
+  /** `force`: videoyu açık tutan programlar kapatılsın. */
+  deleteRecording: (path: string, force = false) => invoke<DeleteResult>("delete_recording", { path, force }),
+  /** Kullanıcı durdurduysa null döner. */
+  exportH264: (path: string) => invoke<TranscodeResult | null>("export_h264", { path }),
+  optimizeAv1: (path: string) => invoke<TranscodeResult | null>("optimize_av1", { path }),
+  editPreview: (plan: EditPlan) => invoke<EditPreview>("edit_preview", { plan }),
+  editExport: (plan: EditPlan, quick: boolean) => invoke<TranscodeResult | null>("edit_export", { plan, quick }),
+  listJobs: () => invoke<JobInfo[]>("list_jobs"),
+  cancelJob: (id: number) => invoke<void>("cancel_job", { id }),
   pickOutputFolder: () => invoke<string | null>("pick_output_folder"),
 };

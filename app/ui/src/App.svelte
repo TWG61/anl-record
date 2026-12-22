@@ -9,13 +9,16 @@
     type CaptureMode,
     type ClipResult,
     type EngineSnapshot,
+    type EditPlan,
     type FinishedDto,
+    type JobInfo,
     type PickedRegion,
     type Profile,
     type ProfileId,
     type ProfileInfo,
     type RecordingEntry,
     type SystemInfo,
+    type TranscodeResult,
     type UpdateInfo,
     type WhatsNew,
     type WindowInfo,
@@ -33,6 +36,9 @@
   import AudioMixerPanel from "./lib/AudioMixerPanel.svelte";
   import VideoPlayerModal from "./lib/VideoPlayerModal.svelte";
   import UpdateDialog from "./lib/UpdateDialog.svelte";
+  import HeldDialog from "./lib/HeldDialog.svelte";
+  import EditorView from "./lib/EditorView.svelte";
+  import Select from "./lib/Select.svelte";
 
   let view = $state<View>("record");
   // Bunlar hep bütün olarak değiştirilir; derin izleme boşuna iş olurdu.
@@ -62,8 +68,13 @@
   let replaySecs = $state(60);
 
   let playingRecording = $state<RecordingEntry | null>(null);
+  let editing = $state.raw<RecordingEntry | null>(null);
+  /** Hazırlanan kopyalar, düzenlemeler ve onarımlar. */
+  let jobs = $state.raw<JobInfo[]>([]);
+  let deletingPath = $state<string | null>(null);
+  /** Silinemeyen video ve onu açık tutan programlar. */
+  let held = $state.raw<{ recording: RecordingEntry; programs: string[] } | null>(null);
   let busy = $state(false);
-  let galleryBusyPath = $state<string | null>(null);
   let toast = $state<{ text: string; kind: "info" | "err" } | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let hotkeyWarnings = $state<string[]>([]);
@@ -89,7 +100,7 @@
           ? t("installing")
           : t("downloading", percent(updatePct)),
   );
-  const updateBlocked = $derived(recording ? t("updateAfterRecording") : galleryBusyPath ? t("updateAfterCopy") : null);
+  const updateBlocked = $derived(recording ? t("updateAfterRecording") : jobs.length ? t("updateAfterCopy") : null);
   /** Atlanan sürüm için düğme gösterilmez. */
   const updateOffer = $derived(update && update.version !== settings?.skipped_update ? update.version : null);
 
@@ -213,6 +224,9 @@
         refreshRecordings();
       }),
     );
+    unlisteners.push(await listenEvent<JobInfo[]>("jobs", (list) => (jobs = list)));
+    unlisteners.push(await listenEvent<void>("recordings-changed", () => refreshRecordings()));
+    jobs = await api.listJobs().catch(() => []);
     unlisteners.push(await listenEvent<number>("moment-marked", (at) => showToast(t("marked", clock(at)))));
     unlisteners.push(
       await listenEvent<string>("hotkey-error", (msg) => {
@@ -460,33 +474,52 @@
   async function onOpen(r: RecordingEntry) {
     await api.openFolder(r.path).catch((e) => showToast(String(e), "err"));
   }
-  async function onDelete(r: RecordingEntry) {
-    await api.deleteRecording(r.path).catch((e) => showToast(String(e), "err"));
+  async function onDelete(r: RecordingEntry, force = false) {
+    // Önce kendi oynatıcımız bıraksın.
+    if (playingRecording?.path === r.path) playingRecording = null;
+    held = null;
+    deletingPath = r.path;
+    try {
+      const res = await api.deleteRecording(r.path, force);
+      if (!res.done) held = { recording: r, programs: res.used_by };
+    } catch (e) {
+      showToast(String(e), "err");
+    }
     await refreshRecordings();
+    deletingPath = null;
   }
-  async function onExportH264(r: RecordingEntry) {
-    galleryBusyPath = r.path;
+
+  function onEdit(r: RecordingEntry) {
+    playingRecording = null;
+    editing = r;
+  }
+
+  /** Bir video hazırlanırken bekler; kullanıcı durdurduysa null döner. */
+  async function make(work: Promise<TranscodeResult | null>, done: (res: TranscodeResult) => string | null) {
     try {
-      const res = await api.exportH264(r.path);
-      showToast(t("shareReady", mb(res.output_mb)));
-      await refreshRecordings();
+      const res = await work;
+      if (res) {
+        const text = done(res);
+        if (text) showToast(text);
+        await refreshRecordings();
+      }
+      return res;
     } catch (e) {
       showToast(String(e), "err");
-    } finally {
-      galleryBusyPath = null;
+      return null;
     }
   }
-  async function onOptimizeAv1(r: RecordingEntry) {
-    galleryBusyPath = r.path;
-    try {
-      const res = await api.optimizeAv1(r.path);
-      showToast(t("smallReady", mb(res.original_mb), mb(res.output_mb)));
-      await refreshRecordings();
-    } catch (e) {
-      showToast(String(e), "err");
-    } finally {
-      galleryBusyPath = null;
-    }
+  const onExportH264 = (r: RecordingEntry) => make(api.exportH264(r.path), (res) => t("shareReady", mb(res.output_mb)));
+  const onOptimizeAv1 = (r: RecordingEntry) =>
+    make(api.optimizeAv1(r.path), (res) => t("smallReady", mb(res.original_mb), mb(res.output_mb)));
+  // Düzenleyici açıksa bittiğini kendi penceresinde söyler.
+  const onExportEdit = (plan: EditPlan, quick: boolean) =>
+    make(api.editExport(plan, quick), (res) => (editing ? null : t("editReady", mb(res.output_mb))));
+  const onStopJob = (id: number) => api.cancelJob(id).catch(() => {});
+
+  /** Hazırlanan video listeye girmiştir; yolundan bulunur. */
+  function made(path: string): RecordingEntry | undefined {
+    return recordings.find((r) => r.path === path);
   }
 
   function savedText(f: FinishedDto): string {
@@ -509,7 +542,7 @@
     onUpdate={installUpdate}
   />
 
-  <div class="flex min-h-0 flex-1">
+  <div class="relative flex min-h-0 flex-1">
     <Sidebar bind:view {replayArmed} {recording} />
 
     <main class="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pt-2 pb-6">
@@ -543,11 +576,19 @@
           <div class="head">
             <h2 class="section-title">{t("area")}</h2>
             {#if modeKind === "full"}
-              <select class="field" aria-label={t("screen")} bind:value={monitor} disabled={pipelineLocked} onchange={refreshProfiles}>
-                {#each sys?.monitors ?? [] as m}
-                  <option value={m.index}>{t("screenItem", m.index + 1, m.width, m.height)}</option>
-                {/each}
-              </select>
+              <Select
+                label={t("screen")}
+                value={monitor}
+                disabled={pipelineLocked}
+                options={(sys?.monitors ?? []).map((m) => ({
+                  value: m.index,
+                  label: t("screenItem", m.index + 1, m.width, m.height),
+                }))}
+                onselect={(v) => {
+                  monitor = v;
+                  refreshProfiles();
+                }}
+              />
             {:else if modeKind === "window" && sys?.windows_by_system}
               <span class="hint">{t("systemPicksWindow")}</span>
             {:else if modeKind === "window"}
@@ -574,22 +615,18 @@
         <section class="flex flex-col gap-2">
           <div class="head">
             <h2 class="section-title">{t("quality")}</h2>
-            <select
-              class="field"
-              aria-label={t("fps")}
-              value={String(settings?.fps ?? 60)}
+            <Select
+              label={t("fps")}
+              value={settings?.fps ?? 60}
               disabled={pipelineLocked}
-              onchange={(e) => {
+              options={[30, 60, 120].map((v) => ({ value: v, label: `${v} FPS` }))}
+              onselect={(v) => {
                 if (!settings) return;
                 const next = clone(settings);
-                next.fps = Number(e.currentTarget.value);
+                next.fps = v;
                 saveSettings(next);
               }}
-            >
-              <option value="30">30 FPS</option>
-              <option value="60">60 FPS</option>
-              <option value="120">120 FPS</option>
-            </select>
+            />
           </div>
           <Pills
             items={profileItems}
@@ -670,7 +707,10 @@
       {:else if view === "gallery"}
         <GalleryView
           items={recordings}
-          busyPath={galleryBusyPath}
+          {jobs}
+          {deletingPath}
+          {onStopJob}
+          {onEdit}
           onRefresh={refreshRecordings}
           onPlay={onPlayInApp}
           onOpen={onOpen}
@@ -682,6 +722,23 @@
         <SettingsView {settings} {sys} {hotkeyWarnings} onSave={saveSettings} onPickFolder={pickFolder} onCheckUpdate={() => checkUpdate(true)} onError={(e) => showToast(e, "err")} />
       {/if}
     </main>
+
+    {#key editing}{#if editing}
+      <EditorView
+        recording={editing}
+        {recordings}
+        {jobs}
+        locked={playingRecording !== null || whatsNew !== null || askUpdate}
+        onClose={() => (editing = null)}
+        onExport={onExportEdit}
+        {onStopJob}
+        onPlay={(path) => {
+          const r = made(path);
+          if (r) onPlayInApp(r);
+        }}
+        onOpen={(path) => api.openFolder(path).catch((e) => showToast(String(e), "err"))}
+      />
+    {/if}{/key}
   </div>
 
   {#if showWindowPicker}
@@ -704,8 +761,14 @@
       recording={playingRecording}
       onClose={() => (playingRecording = null)}
       onOpenFolder={onOpen}
+      {onEdit}
       onDelete={onDelete}
     />
+  {/if}
+
+  {#if held}
+    {@const r = held.recording}
+    <HeldDialog programs={held.programs} onDelete={() => onDelete(r, true)} onCancel={() => (held = null)} />
   {/if}
 
   {#if whatsNew}

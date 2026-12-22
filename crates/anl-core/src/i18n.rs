@@ -502,6 +502,42 @@ texts! {
         "El archivo está fuera de la carpeta de grabaciones."
         "Le fichier se trouve en dehors du dossier des enregistrements."
     }
+    EditEmpty {
+        "There is nothing in the edit yet."
+        "Düzenlemede henüz bir şey yok."
+        "La edición todavía está vacía."
+        "Le montage est encore vide."
+    }
+    StillRecording {
+        "This video is still being recorded. Stop the recording first."
+        "Bu video hâlâ kaydediliyor. Önce kaydı durdurun."
+        "Este vídeo todavía se está grabando. Detenga primero la grabación."
+        "Cette vidéo est encore en cours d'enregistrement. Arrêtez d'abord l'enregistrement."
+    }
+    DeleteFailed {
+        "The video could not be deleted: {0}"
+        "Video silinemedi: {0}"
+        "No se pudo eliminar el vídeo: {0}"
+        "La vidéo n'a pas pu être supprimée : {0}"
+    }
+    DeleteInUse {
+        "The video could not be deleted because {0} is using it."
+        "{0} kullandığı için video silinemedi."
+        "No se pudo eliminar el vídeo porque {0} lo está usando."
+        "La vidéo n'a pas pu être supprimée, car {0} l'utilise."
+    }
+    NoteRepaired {
+        "An unfinished recording was repaired"
+        "Yarım kalan kayıt onarıldı"
+        "Se reparó una grabación sin terminar"
+        "Un enregistrement inachevé a été réparé"
+    }
+    AlreadyWorking {
+        "This copy is already being made."
+        "Bu kopya zaten hazırlanıyor."
+        "Esta copia ya se está creando."
+        "Cette copie est déjà en cours de création."
+    }
 
     // ── Chapter names of marked moments, shown by other players ──
     ChapterStart {
@@ -617,8 +653,6 @@ texts! {
         "Le réglage de démarrage n'a pas pu être modifié : {0}"
     }
 
-    // ── Problem reports ──
-
     // ── Updates ──
     UpdateNoAddress {
         "The update address is not set yet."
@@ -655,6 +689,12 @@ texts! {
         "Kayıt sürüyor. Kayıt bitince güncelleyebilirsiniz."
         "Hay una grabación en curso. Podrá actualizar cuando termine."
         "Un enregistrement est en cours. Vous pourrez faire la mise à jour quand il sera terminé."
+    }
+    UpdateWhileWorking {
+        "A video is still being made. You can update when it is done."
+        "Bir video hâlâ hazırlanıyor. O bitince güncelleyebilirsiniz."
+        "Todavía se está creando un vídeo. Podrá actualizar cuando termine."
+        "Une vidéo est encore en préparation. Vous pourrez faire la mise à jour quand elle sera terminée."
     }
 }
 

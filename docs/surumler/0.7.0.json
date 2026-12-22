@@ -1,0 +1,30 @@
+{
+  "en": [
+    "New: video editor. Shorten, split, reorder and join videos, change their speed, crop, add text and set the sounds. Press Edit on any recording.",
+    "Moving back and forth in long videos is now immediate, and the time bar shows the picture of each moment.",
+    "Fixed: a video that was in use could not be deleted. The app now ends its own work on it; if another program has it open, it asks before closing that program.",
+    "New: a recording cut short by a power cut or a crash is repaired at the next start.",
+    "The selection lists are now drawn by the app itself, which fixes them on Linux."
+  ],
+  "tr": [
+    "Yeni: video düzenleyici. Videoları kısaltın, bölün, sıralayın, birleştirin, hızını değiştirin, kırpın, yazı ekleyin ve sesleri ayarlayın. Herhangi bir kayıtta Düzenle'ye basın.",
+    "Uzun videolarda ileri geri sarmak artık anında oluyor, zaman çubuğu da o anın resmini gösteriyor.",
+    "Düzeltildi: kullanımda olan video silinemiyordu. Uygulama artık o videoyla ilgili kendi işini bitiriyor; video başka bir programda açıksa o programı kapatmadan önce soruyor.",
+    "Yeni: elektrik kesintisi ya da çökme yüzünden yarıda kalan kayıt bir sonraki açılışta onarılıyor.",
+    "Seçme kutularını artık uygulama kendisi çiziyor, böylece Linux'taki sorunları düzeldi."
+  ],
+  "es": [
+    "Nuevo: editor de vídeo. Acorte, divida, reordene y una vídeos, cambie la velocidad, recorte la imagen, añada texto y ajuste los sonidos. Pulse Editar en cualquier grabación.",
+    "Avanzar y retroceder en vídeos largos es ahora inmediato, y la barra de tiempo muestra la imagen de cada momento.",
+    "Corregido: no se podía eliminar un vídeo en uso. La aplicación termina ahora su propio trabajo con él; si está abierto en otro programa, pregunta antes de cerrarlo.",
+    "Nuevo: una grabación interrumpida por un corte de luz o un fallo se repara en el siguiente inicio.",
+    "Las listas de selección las dibuja ahora la propia aplicación, lo que las corrige en Linux."
+  ],
+  "fr": [
+    "Nouveau : éditeur vidéo. Raccourcissez, scindez, réordonnez et réunissez des vidéos, changez leur vitesse, recadrez, ajoutez du texte et réglez les sons. Cliquez sur Modifier sur un enregistrement.",
+    "Avancer et reculer dans les longues vidéos est maintenant immédiat, et la barre de temps montre l'image de chaque instant.",
+    "Corrigé : une vidéo en cours d'utilisation ne pouvait pas être supprimée. L'application arrête maintenant son propre travail dessus ; si un autre programme l'utilise, elle demande avant de le fermer.",
+    "Nouveau : un enregistrement interrompu par une coupure de courant ou un plantage est réparé au démarrage suivant.",
+    "Les listes de choix sont maintenant dessinées par l'application, ce qui les corrige sous Linux."
+  ]
+}
