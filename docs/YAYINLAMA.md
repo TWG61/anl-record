@@ -52,3 +52,17 @@ Kayıt sürerken güncelleme yapılmaz.
 - 0.5.1 ve 0.5.2 yalnızca sağ üstteki düğmeyi gösterir. Güncelleme penceresi 0.5.3 ile geldi.
 - Linux'ta AppImage kendini günceller; .deb ve .rpm kurulumlarında güncelleme yönetici şifresini sorar.
 - İlk kurulumda Windows "bilinmeyen yayıncı" uyarısı gösterebilir. Bunu kaldırmak ücretli bir kod imzalama sertifikası ister; uygulama içindeki güncellemeler bundan ayrıdır.
+
+## Hata raporları
+
+Uygulamadaki "Hata bildir" sayfası raporları Discord kanalınıza gönderir. Kanalın webhook adresi `docs\rapor.txt` dosyasındadır (tersten yazılıp base64 yapılmış hâliyle); uygulama onu GitHub'daki depodan okur. Adres değişirse yalnızca bu dosyayı değiştirip GitHub'a gönderin, yeni sürüm gerekmez.
+
+- **Çözüldü:** Discord'da rapor mesajına ✅ tepkisi ekleyin; gönderen kişi "Çözüldü" görür.
+- **Cevap yazmak:** Mesaja sağ tıklayın > "Mesaj Bağlantısını Kopyala", sonra:
+
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\scripts\cevapla.ps1 -Mesaj "<bağlantı>" -Cevap "Düzeltildi, güncelleyin."
+  ```
+
+- **Silmek:** Mesajı Discord'da silerseniz rapor gönderenin uygulamasında "Çözüldü" görünür.
+- Webhook adresi herkese açıktır. Bulan biri kanala mesaj atabilir, mesaj numarasını bildiği raporu okuyup değiştirebilir ya da webhook'u silebilir; diğer kanallara ve hesabınıza erişemez. Bu yüzden yalnızca raporlar için ayrı bir sunucu kullanın. Sorun olursa Discord'da webhook'u silip yenisini açın ve `docs\rapor.txt` dosyasını güncelleyin; önceki raporların durumu uygulamada artık izlenemez.

@@ -625,10 +625,10 @@ texts! {
         "Décrivez le problème en quelques mots de plus."
     }
     ReportTooMany {
-        "Too many reports in a short time. Please try again in a minute."
-        "Kısa sürede çok fazla rapor gönderildi. Lütfen bir dakika sonra yeniden deneyin."
-        "Demasiados informes en poco tiempo. Vuelva a intentarlo en un minuto."
-        "Trop de rapports en peu de temps. Réessayez dans une minute."
+        "Too many reports in a short time. Please try again in a few minutes."
+        "Kısa sürede çok fazla rapor gönderildi. Lütfen birkaç dakika sonra yeniden deneyin."
+        "Demasiados informes en poco tiempo. Vuelva a intentarlo en unos minutos."
+        "Trop de rapports en peu de temps. Réessayez dans quelques minutes."
     }
     ReportUnknown {
         "This report was not found."
@@ -637,10 +637,10 @@ texts! {
         "Ce rapport est introuvable."
     }
     ReportOffline {
-        "No connection to the report server. Check the internet connection and try again."
-        "Rapor sunucusuna bağlanılamadı. İnternet bağlantısını denetleyip yeniden deneyin."
-        "No se pudo conectar con el servidor de informes. Compruebe la conexión a internet y vuelva a intentarlo."
-        "Impossible de joindre le serveur de rapports. Vérifiez la connexion internet et réessayez."
+        "Discord, where reports are sent, could not be reached. Check the internet connection; where Discord is blocked, turn on a VPN and try again."
+        "Raporların gittiği Discord'a bağlanılamadı. İnternet bağlantısını denetleyin; Discord'un kapalı olduğu yerlerde VPN açıp yeniden deneyin."
+        "No se pudo conectar con Discord, adonde se envían los informes. Compruebe la conexión a internet; donde Discord esté bloqueado, active una VPN y vuelva a intentarlo."
+        "Impossible de joindre Discord, où les rapports sont envoyés. Vérifiez la connexion internet ; là où Discord est bloqué, activez un VPN et réessayez."
     }
     ReportFailed {
         "The report could not be sent. Please try again later."

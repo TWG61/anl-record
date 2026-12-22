@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "anl-audio"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anl-capture",
  "anl-core",
@@ -58,7 +58,7 @@ dependencies = [
 
 [[package]]
 name = "anl-bench"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anl-core",
  "anl-encode",
@@ -73,7 +73,7 @@ dependencies = [
 
 [[package]]
 name = "anl-capture"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anl-core",
  "anl-gpu",
@@ -89,7 +89,7 @@ dependencies = [
 
 [[package]]
 name = "anl-core"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "directories",
  "serde",
@@ -99,7 +99,7 @@ dependencies = [
 
 [[package]]
 name = "anl-encode"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anl-core",
  "anl-ffmpeg-sys",
@@ -110,7 +110,7 @@ dependencies = [
 
 [[package]]
 name = "anl-engine"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anl-audio",
  "anl-capture",
@@ -127,14 +127,14 @@ dependencies = [
 
 [[package]]
 name = "anl-ffmpeg-sys"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "bindgen",
 ]
 
 [[package]]
 name = "anl-gpu"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anl-core",
  "libloading 0.9.1",
@@ -143,7 +143,7 @@ dependencies = [
 
 [[package]]
 name = "anl-hotkeys"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anl-core",
  "ashpd",
@@ -156,7 +156,7 @@ dependencies = [
 
 [[package]]
 name = "anl-hud"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "futures-lite",
  "log",
@@ -166,7 +166,7 @@ dependencies = [
 
 [[package]]
 name = "anl-library"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anl-core",
  "anl-ffmpeg-sys",
@@ -178,7 +178,7 @@ dependencies = [
 
 [[package]]
 name = "anl-mux"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anl-core",
  "anl-ffmpeg-sys",
@@ -186,7 +186,7 @@ dependencies = [
 
 [[package]]
 name = "anl-pack"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "lzma-rust2",
@@ -194,7 +194,7 @@ dependencies = [
 
 [[package]]
 name = "anl-record"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anl-audio",
  "anl-capture",
@@ -206,6 +206,7 @@ dependencies = [
  "anl-hud",
  "anl-library",
  "ashpd",
+ "base64 0.23.1",
  "directories",
  "env_logger",
  "futures-lite",
@@ -225,7 +226,7 @@ dependencies = [
 
 [[package]]
 name = "anl-replay"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anl-core",
  "anl-mux",

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Hata bildir: rapor geliştiricinin özel deposuna gider; cevaplar ve durum burada görünür.
+  // Hata bildir: rapor geliştiricinin Discord kanalına gider; cevaplar ve durum burada görünür.
   // İnternete yalnızca bu sayfa açıkken (ve gönderirken) bağlanılır.
   import { onMount } from "svelte";
   import { api, type ReportState, type SentReport } from "./api";
@@ -10,11 +10,11 @@
   let message = $state("");
   let withSystem = $state(true);
   let sending = $state(false);
-  let thanks = $state<number | null>(null);
+  let thanks = $state<string | null>(null);
   let reports = $state<SentReport[]>([]);
-  let states = $state<Record<number, ReportState | "loading" | "error">>({});
-  let confirmCancel = $state<number | null>(null);
-  let server = $state<"checking" | "online" | "offline" | "closed">("checking");
+  let states = $state<Record<string, ReportState | "loading" | "error">>({});
+  let confirmCancel = $state<string | null>(null);
+  let server = $state<"checking" | "online" | "offline" | "closed" | "blocked">("checking");
 
   const enough = $derived(message.trim().length >= 10);
 
@@ -25,7 +25,7 @@
     return new Date(iso).toLocaleString(i18n.lang, { dateStyle: "medium", timeStyle: "short" });
   }
 
-  async function refresh(id: number) {
+  async function refresh(id: string) {
     states[id] = "loading";
     try {
       states[id] = await api.reportState(id);
@@ -50,7 +50,7 @@
     }
   }
 
-  async function cancel(id: number) {
+  async function cancel(id: string) {
     if (confirmCancel !== id) {
       confirmCancel = id;
       return;
@@ -65,12 +65,17 @@
     }
   }
 
-  onMount(async () => {
-    reports = await api.myReports().catch(() => []);
+  async function check() {
+    server = "checking";
     server = await api.reportServerState().catch(() => "offline" as const);
     if (server !== "online") return;
     // Yalnızca son raporlara bakılır; eskiler tıklanınca yenilenir.
     for (const r of reports.slice(0, 10)) refresh(r.id);
+  }
+
+  onMount(async () => {
+    reports = await api.myReports().catch(() => []);
+    await check();
   });
 </script>
 
@@ -82,7 +87,10 @@
 {#if server === "checking"}
   <p class="hint m-0">{t("reportChecking")}</p>
 {:else if server !== "online"}
-  <p class="panel m-0 p-4">{t(server === "offline" ? "reportNoInternet" : "reportUnavailable")}</p>
+  <div class="panel flex items-center justify-between gap-4 p-4">
+    <p class="m-0">{t(server === "offline" ? "reportNoInternet" : server === "blocked" ? "reportBlocked" : "reportUnavailable")}</p>
+    {#if server !== "closed"}<button class="btn shrink-0" onclick={check}>{t("reportRetry")}</button>{/if}
+  </div>
 {:else}
 <section class="panel flex flex-col gap-3 p-4">
   <textarea
@@ -121,7 +129,7 @@
         <div class="report">
           <div class="flex items-center justify-between gap-3">
             <span class="min-w-0 truncate">
-              <span class="num hint">#{r.id} · {date(r.sent_at)}</span>
+              <span class="num hint">{r.id} · {date(r.sent_at)}</span>
               <span class="block truncate">{r.excerpt}</span>
             </span>
             <span class="flex shrink-0 items-center gap-2">

@@ -17,6 +17,3 @@ dist
 *.key.pub
 *.log
 .env*
-# Cloudflare tool's local files (account name, cache)
-/server/rapor/.wrangler/
-/server/rapor/node_modules/
